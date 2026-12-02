@@ -1,6 +1,4 @@
-%% JFP, Episciences style.  jfp-epi is a thin skin over ACM's acmart,
-%% so acmart's documentation carries over; see jfp-epi-guide.pdf.
-%% [review] for submission; [final] once accepted.
+%% Set in the <Programming> class for now; the venue is not yet chosen.
 \documentclass[english,submission,code=tt]{programming}
 
 %% The prose is written in author-year ("as \citet{Davis2025} shows"),
@@ -126,21 +124,22 @@ $K$ and $I$).  Given its own source as characters, that term reduces
 to the compiled term of each of its 492 named definitions.  A reference
 compiler in Python compiles the same source, and the two terms for each
 name have equal structural hashes.  A second Python compiler, written from the prose
-specification rather than from the first, agrees with both on the front
+specification rather than from the first but sharing its parser and
+its abstraction routine, agrees with both on the front
 end's source, with the first on a thousand random programs, and with
 the front end on two hundred.  A larger front end
 in the same subset compiles the full language, including both of its
 static checkers.  It reproduces itself in the same sense, in a run that
 uses the runtime's native shortcuts for known subterms, and agrees
-with the reference compiler on all 22 programs of the conformance
-corpus.
+with the reference compiler on the 22 programs of the conformance
+corpus, 18 of which compile and 4 of which both refuse.
 
 We describe the language, specify the compilation of the subset term
 for term, and state what the fixed point establishes and what it does
-not.  It shows that three implementations agree and that the compiler
-can be rebuilt from its source by reduction alone.  It does not show
-that the compiler is correct, and all three implementations have one
-author.
+not.  It shows that three implementations agree, and that the compiled
+compiler's output on its own source is the compiled compiler.  It does
+not show that the compiler is correct, all three implementations have
+one author, and the runs need a graph reducer with sharing.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -192,7 +191,8 @@ correctness.
   \item A second, larger front end in the same subset that compiles
   the full language, with both static checkers.  It reproduces itself
   and agrees with the reference compiler on the conformance corpus and
-  on random programs (\S\ref{sec:front1}).
+  on random programs, of which those drawn from the full language
+  mostly test refusals (\S\ref{sec:front1}).
   \item An account of what these checks do and do not establish
   (\S\ref{sec:threats}).
 \end{enumerate}
@@ -202,10 +202,13 @@ claim the first.  \citet{LynnCompilerQuest} bootstraps a Haskell
 compiler from a small C runtime through a chain of compilers, each
 compiled by the last, and MicroHs \citep{Augustsson2024} compiles
 Haskell, itself included, to combinators run by a C runtime.  Both are
-far more capable languages than SKIjack.  What differs here is the
-target and the form of the check.  The target is the three combinators
+far more capable languages than SKIjack.  We know of no earlier
+self-hosting compiler whose target is $\{S,K,I\}$ with no primitives,
+but we have not searched exhaustively and do not rest the paper on
+priority.  What differs here is the target and the form of the check.  The target is the three combinators
 alone, so the compiled compiler is a term of a calculus with a
-three-rule semantics, runnable by any reducer for it.  The check
+three-rule semantics.  Any reducer for the calculus defines its value,
+though only one that shares work computes it in practice.  The check
 compares terms, name by name, against two other implementations
 (\S\ref{sec:related}).
 
@@ -264,8 +267,9 @@ specific meaning.
   directly, and at level 1 when its quotation is given to an
   interpreter with fuel.
   \item[Host] The program outside any term that builds a term's
-  input, runs a reducer and reads the result.  Here it is written in
-  Python.
+  input, runs a reducer and reads the result.  For the front ends it
+  is a command of the Avon runtime, written in C; for other programs it
+  is Python.
   \item[Probing] How a host reads a value out of a term: it applies
   the term to fresh marker atoms and observes which come back.  It
   never inspects combinator syntax.
@@ -297,7 +301,8 @@ and generates each constructor as the Scott term
 $\lambda\,\mathit{fields}.\,\lambda c_1\ldots c_n.\,c_i\,\mathit{fields}$.
 Table~\ref{tab:atoms} shows some constructors and the terms they
 compile to.  Types are erased by compilation: the first constructor of
-any two-constructor type is $K$, whatever the type is called.
+any two-constructor type, if it has no fields, is $K$, whatever the
+type is called.
 
 \begin{table}[htb]
 \centering
@@ -629,7 +634,8 @@ its compiled term as a datum of the type
 is ill-formed or outside the subset.  The compiler's output is thus an
 encoding, $\langle M\rangle$ for each compiled $M$, and the direction
 from that encoding to a running term is the one the calculus provides:
-\texttt{UQ}, or a host that reads the datum.
+\texttt{UQ}, which gives a term that behaves as $M$, or a host that
+reads the datum and rebuilds $M$ itself.
 
 \paragraph{Inside.}  The term performs every stage of
 \S\ref{sec:compilation}.  It lexes the characters into tokens; interns
@@ -642,12 +648,13 @@ for any of this: a comparison of two names is a walk down two Scott
 lists of seven-bit characters, and a table lookup is a walk down a
 trie.
 
-\paragraph{Running it.}  A host program builds the input list from the
-source file, applies \texttt{front} to it, reduces, and reads the
-result by probing.
-It then computes the structural hash of each term in the output list.
-The reduction is done by Avon \citep{Avon}, a C runtime for $SKI$, in
-its graph-reduction mode with update in place and with no jets
+\paragraph{Running it.}  The host is a command of Avon \citep{Avon}, a
+C runtime for $SKI$.  It builds the input list from the source file,
+applies \texttt{front} to it, reduces, reads the result by probing, and
+prints the structural hash of each term in the output list; this part
+of the host is about 900 lines of C.  A Python script compiles $F$
+beforehand and compares the hashes afterwards.  The reduction is graph
+reduction with update in place and with no jets
 (\S\ref{sec:runtime}).  A reducer without sharing is not practical
 here, since the front end consults each of its tables many times.
 
@@ -674,10 +681,13 @@ at commit \texttt{ab14074}, on an Apple M4 Max.  The contraction count
 is Avon's own in its sharing mode and is not a count on the reference
 reducer.}
 
-Because $T(\texttt{front})$ equals $F$, running the newly compiled
-front end on $P$ is running $F$ on $P$, and yields $T$ again: one
-iteration reaches the fixed point.  Given the term $F$ and a reducer for $SKI$, the compiled front
-end can be regenerated from its source with no Python in the loop.
+Because $T(\texttt{front})$ has the hash of $F$, the term the front
+end emits for itself is $F$, up to a collision of the 128-bit hash.  A
+second run, of the emitted term on $P$, would therefore be the run just
+described, and we did not execute one: the host reads hashes and does
+not rebuild the emitted term.  The sense in which the front end
+reproduces itself is this equality, and not an observed chain of
+stages.
 
 \subsection{front1}\label{sec:front1}
 
@@ -693,7 +703,7 @@ the first refusal for a program it rejects.  The type inference of
 Stage~B, over a store of type nodes keyed by number, is thus also a
 closed $SKI$ term.
 
-\texttt{front1} passes the same check as \texttt{front0}, with two
+\texttt{front1} passes a weaker form of the same check, with two
 differences.  Applied to its own source, the term the reference
 compiler gives it returns the term of each of its 1{,}547 names, equal
 by hash to the reference compiler's (compared directly, and as a set of
@@ -706,7 +716,8 @@ two of its native accelerations: the templates of
 a supercombinator's body directly instead of contracting its $S$, $K$
 and $I$ one at a time, and \emph{data jets}, which dispatch constructors
 natively and hold numerals as machine words.  Avon checks each template
-against the term it stands for before using it.  The other
+against the term it stands for before using it, and the templates for
+this run are produced by the Python compiler.  The other
 \texttt{front1} checks of Table~\ref{tab:checks}, and every
 \texttt{front0} check, were run without them.
 
@@ -740,8 +751,9 @@ front1, reference & the source of front1 (1{,}547 names) & equal, by hash \\
 \end{tabular}
 \end{table}
 
-\paragraph{Three implementations.}  The reference compiler is 1{,}554 lines of Python and compiles the full
-language.  The second, \texttt{spec0}, is 413 lines of Python written
+\paragraph{Three implementations.}  The reference compiler compiles the full language; its expansion pass
+is 1{,}554 lines of Python, and with its parser, generator and two
+checkers it is about 4{,}700.  The second, \texttt{spec0}, is 413 lines of Python written
 from the specification note that \S\ref{sec:compilation} condenses, and
 not from the reference compiler's code; it compiles SKIjack-0 only.  The third is
 \texttt{front0}.  The two Python implementations share a parser and a
@@ -843,9 +855,9 @@ work.
 
 \paragraph{What they establish.}  Three implementations of the
 compilation of SKIjack-0, in two languages, produce equal terms on the
-programs of Table~\ref{tab:checks}.  Each compiled front end
-reproduces itself, so the Python compilers are no longer needed to
-rebuild either.  The full
+programs of Table~\ref{tab:checks}.  The term each compiled front end emits for itself is that front end,
+up to the hash; for \texttt{front0} this was computed by graph
+reduction of $S$, $K$ and $I$ alone.  The full
 language's front end, checkers included, agrees with the reference
 compiler on the corpus, on random programs and on its own source.
 
@@ -919,13 +931,23 @@ Haskell compiler that translates to combinators, compiles itself, and
 ships its own combinator file so that a C compiler suffices to
 bootstrap it.  Both target a combinator set chosen for speed, with
 machine integers and primitive operations in the runtime, and both
-compile a language far larger than ours.  SKIjack differs in three
-respects.  Its target has no primitive at all.  Its compiler's term is
-compared for equality with the output of two separately written
-compilers.  And its terms are simple enough in kind, if not small in
-number, that a mechanized development can pin them.\footnote{The Lean development \texttt{lean-ski} pins terms
-emitted by this compiler and proves properties of them; it is not used
-in this paper.}  The first compiler written in its own language is
+compile a language far larger than ours.  SKIjack differs in two
+respects.  Its target has no primitive at all, and its compiler's term
+is compared for equality with the output of two other compilers, which
+are not fully separate from each other (\S\ref{sec:evaluation}).  We
+have not measured what the absence of primitives costs against either
+system, and a comparison of one self-compilation with MicroHs's would
+be the natural measurement.  Comparing a compiler's output on its own
+source with the compiler is the standard bootstrap check; the
+bootstrappable-builds line of work
+\citep{Thompson1984,Wheeler2005} asks, as we do, what must be trusted
+for it to mean something, and CakeML \citep{KumarEtAl2014} shows the
+stronger alternative, a compiler bootstrapped inside a proof of its
+correctness.  The abstraction algorithms these compilers use are more
+economical than ours; \citet{Kiselyov2018} gives one that Lynn's
+compilers adopt.  \citet{Tromp2006} studies minimal self-interpreters
+in combinatory logic and the binary $\lambda$-calculus.  The first
+compiler written in its own language is
 credited to \citet{Bohm1954} \citep{KnuthPardo1980}.
 
 \paragraph{Staging.}  Quotation resolved at compile time with
