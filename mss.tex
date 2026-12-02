@@ -130,14 +130,17 @@ end's source, with the first on a thousand random programs, and with
 the front end on two hundred.  A larger front end
 in the same subset compiles the full language, including both of its
 static checkers.  It reproduces itself in the same sense, in a run that
-uses the runtime's native shortcuts for known subterms, and agrees
+uses the runtime's native shortcuts for known subterms; the compiler it
+emits, loaded and run on the same source, emits the same terms byte for
+byte.  It agrees
 with the reference compiler on the 22 programs of the conformance
 corpus, 18 of which compile and 4 of which both refuse.
 
 We describe the language, specify the compilation of the subset term
 for term, and state what the fixed point establishes and what it does
 not.  It shows that three implementations agree, and that the compiled
-compiler's output on its own source is the compiled compiler.  It does
+compiler's output on its own source is the compiled compiler, observed
+over two stages.  It does
 not show that the compiler is correct, all three implementations have
 one author, and the runs need a graph reducer with sharing.
 \end{abstract}
@@ -189,8 +192,9 @@ correctness.
   programs against the reference compiler, and on two hundred against
   the front end (\S\ref{sec:evaluation}).
   \item A second, larger front end in the same subset that compiles
-  the full language, with both static checkers.  It reproduces itself
-  and agrees with the reference compiler on the conformance corpus and
+  the full language, with both static checkers.  It reproduces itself,
+  the compiler it emits does so again (\S\ref{sec:stage2}), and it
+  agrees with the reference compiler on the conformance corpus and
   on random programs, of which those drawn from the full language
   mostly test refusals (\S\ref{sec:front1}).
   \item An account of what these checks do and do not establish
@@ -682,12 +686,9 @@ is Avon's own in its sharing mode and is not a count on the reference
 reducer.}
 
 Because $T(\texttt{front})$ has the hash of $F$, the term the front
-end emits for itself is $F$, up to a collision of the 128-bit hash.  A
-second run, of the emitted term on $P$, would therefore be the run just
-described, and we did not execute one: the host reads hashes and does
-not rebuild the emitted term.  The sense in which the front end
-reproduces itself is this equality, and not an observed chain of
-stages.
+end emits for itself is $F$, up to a collision of the 128-bit hash.
+This check reads hashes and does not rebuild the emitted term;
+\S\ref{sec:stage2} loads the emitted compiler and runs it.
 
 \subsection{front1}\label{sec:front1}
 
@@ -721,6 +722,38 @@ this run are produced by the Python compiler.  The other
 \texttt{front1} checks of Table~\ref{tab:checks}, and every
 \texttt{front0} check, were run without them.
 
+\subsection{The second stage}\label{sec:stage2}
+
+The checks above compare hashes of what a front end emits.  A further
+check runs what it emits.  The host can write the emitted terms to a
+file, as a list of nodes with sharing, and \texttt{front1} emits, with
+each term, the template it was abstracted from.
+
+\emph{Stage 1} runs \texttt{front1} as the reference compiler built
+it, with the reference compiler's templates, on the source of
+\texttt{front1}, and keeps the 1{,}547 emitted terms and the emitted
+templates.  \emph{Stage 2} loads the emitted \texttt{front} and the
+emitted templates, and nothing the reference compiler wrote, and runs
+them on the same source.  Stage 2's output is stage 1's: the same names
+in the same order with the same hashes, and the files of emitted terms
+and of emitted templates are identical byte for byte.  Between the
+stages a script converts the node list into the runtime's container
+format; no compiler runs in Python after stage 1.  Stage 1 takes
+568{,}289{,}971 contractions and stage 2 569{,}968{,}009, more than the
+count of \S\ref{sec:front1} because emitting the templates forces
+them; each takes about seventeen seconds.
+
+The same emitted \texttt{front1} compiles the source of
+\texttt{front0} (40{,}048{,}906 contractions), and the \texttt{front0}
+it emits, loaded and run on its own source by graph reduction with no
+templates and no jets, returns its 492 names with the hashes of
+\S\ref{sec:fixedpoint}, in the same 307{,}654{,}424 contractions.
+
+So the chain from the first compiled \texttt{front1} onward is closed:
+the compiler it emits, with the templates it emits, emits itself.  What
+remains outside the chain is the first term, which the reference
+compiler built, the runtime, and the format conversion.
+
 \section{Evaluation}\label{sec:evaluation}
 
 The implementations agree on every program tested.
@@ -747,6 +780,8 @@ front1, reference & 200 random SKIjack-0 programs & equal by hash \\
 front1, reference & 200 random full-language programs & agree; the reference accepts 2 \\
 front1, reference & 200 random typed programs & agree; the reference accepts 180 \\
 front1, reference & the source of front1 (1{,}547 names) & equal, by hash \\
+front1 stage 1, stage 2 & the source of front1 & emitted terms and templates byte-identical \\
+front0 as emitted by front1 & the source of front0 & equal, by hash, to all the above \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -857,7 +892,10 @@ work.
 compilation of SKIjack-0, in two languages, produce equal terms on the
 programs of Table~\ref{tab:checks}.  The term each compiled front end emits for itself is that front end,
 up to the hash; for \texttt{front0} this was computed by graph
-reduction of $S$, $K$ and $I$ alone.  The full
+reduction of $S$, $K$ and $I$ alone.  The emitted \texttt{front1},
+run with its own emitted templates, emits the same terms again, so
+after the first compilation no Python compiler is needed to rebuild
+either front end.  The full
 language's front end, checkers included, agrees with the reference
 compiler on the corpus, on random programs and on its own source.
 
@@ -879,8 +917,10 @@ compiler on the corpus, on random programs and on its own source.
   \item \emph{The trusted base.}  The check trusts the reducer, the
   host code that builds the input and reads the output by probing, and
   the hash.  The reducer is a C program of some size and not the three
-  rules, and for the \texttt{front1} fixed point it also runs native
-  templates and data jets (\S\ref{sec:front1}).  Its sharing strategy has been compared with the reference
+  rules, and for the \texttt{front1} runs it also uses native
+  templates and data jets (\S\ref{sec:front1}).  The first compiled
+  \texttt{front1} comes from the reference compiler; we have no
+  hand-checked seed.  Its sharing strategy has been compared with the reference
   reducer on random terms (\S\ref{sec:runtime}), and the comparison of
   terms is by a 128-bit hash, not by traversal.
   \item \emph{Scope.}  Both front ends are written in the subset, so
@@ -973,7 +1013,8 @@ family of small languages over combinators begins with the CUCH of
 
 SKIjack compiles a small functional language to the three combinators
 and nothing else, and its compiler is a term of that calculus which
-reproduces itself from its own source.  Two front ends do so: one for
+reproduces itself from its own source, over two observed stages.  Two
+front ends do so: one for
 the subset they are both written in, of 492 names, and one for the full
 language with its two static checkers, of 1{,}547.  The evidence that
 the compilation is what its specification says is an equality of terms
@@ -992,6 +1033,8 @@ Table~\ref{tab:checks} are at
 \texttt{ab14074}).  The runtime is at
 \url{https://github.com/sigilante/avon} (commit \texttt{6720ec6}).  The
 hand-built terms of \citet{Davis2027} are archived with that paper.
+The second-stage check of \S\ref{sec:stage2} is the script
+\texttt{checks/stage2.py} in this paper's repository.
 
 \printbibliography
 
