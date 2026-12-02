@@ -121,22 +121,24 @@ operations beyond the three combinators.  This paper reports that its
 compiler is self-hosted, and says exactly what that was checked to mean.
 
 The compiler's front end is written in a subset of the language and
-compiles to one closed term of 128{,}793 atoms.  Applied to the
-characters of its own source, that term reduces to the compiled term of
-each of its 492 named definitions, and each equals the term that a
-reference compiler in Python produces for the same name, compared by a
-structural hash.  A second Python compiler, written from the prose
+compiles to one closed term of 128{,}793 atoms (occurrences of $S$,
+$K$ and $I$).  Given its own source as characters, that term reduces
+to the compiled term of each of its 492 named definitions.  A reference
+compiler in Python compiles the same source, and the two terms for each
+name have equal structural hashes.  A second Python compiler, written from the prose
 specification rather than from the first, agrees with both on the front
-end's source and on a thousand random programs.  A larger front end
-written in the same subset compiles the full language, including both
-of its static checkers; it reproduces itself in the same sense, and
-agrees with the reference compiler on every program of the conformance
+end's source, with the first on a thousand random programs, and with
+the front end on two hundred.  A larger front end
+in the same subset compiles the full language, including both of its
+static checkers.  It reproduces itself in the same sense, in a run that
+uses the runtime's native shortcuts for known subterms, and agrees
+with the reference compiler on all 22 programs of the conformance
 corpus.
 
 We describe the language, specify the compilation of the subset term
 for term, and state what the fixed point establishes and what it does
-not: it shows that three implementations agree and that the compiler
-can be rebuilt from its source by reduction alone; it does not show
+not.  It shows that three implementations agree and that the compiler
+can be rebuilt from its source by reduction alone.  It does not show
 that the compiler is correct, and all three implementations have one
 author.
 \end{abstract}
@@ -162,13 +164,15 @@ and its variants expressible as declarations rather than as terms
 assembled by hand.
 
 A compiler with so austere a target raises a plain question: how do we
-know that the terms it emits are the terms it should emit?  The
-submitted version of this paper answered by reproducing six terms that
-had been built by hand, which is a weak answer, because the compiler
-was designed to reproduce them.  This version gives a different one.
-The compiler's front end is now written in SKIjack and compiled to a
-closed $SKI$ term, and that term, given its own source, reproduces
-itself.
+know that the terms it emits are the terms it should emit?
+Reproducing a few terms built by hand is a weak answer when the
+compiler was designed to reproduce them.  We answer differently.  The
+compiler's front end (lexer, parser, lambda lifter and bracket
+abstractor) is written in SKIjack and compiled to a closed $SKI$ term,
+and that term \emph{reproduces itself}: given its own source, it
+returns for each of its own names a term equal, by structural hash, to
+the one the reference compiler emits.  We claim agreement, not
+correctness.
 
 \paragraph{Contributions.}
 \begin{enumerate}[nosep]
@@ -182,11 +186,13 @@ itself.
   of its 492 names, equal by structural hash to the terms a reference
   compiler in Python emits (\S\ref{sec:selfhost}).
   \item A cross-check by a second Python implementation written from
-  the specification, on the front end's source and on a thousand random
-  programs; and a second, larger front end in the same subset that
-  compiles the full language, with both static checkers, and agrees
-  with the reference compiler on the conformance corpus, on random
-  programs and on its own source (\S\ref{sec:evaluation}).
+  the specification: on the front end's source, on a thousand random
+  programs against the reference compiler, and on two hundred against
+  the front end (\S\ref{sec:evaluation}).
+  \item A second, larger front end in the same subset that compiles
+  the full language, with both static checkers.  It reproduces itself
+  and agrees with the reference compiler on the conformance corpus and
+  on random programs (\S\ref{sec:front1}).
   \item An account of what these checks do and do not establish
   (\S\ref{sec:threats}).
 \end{enumerate}
@@ -199,9 +205,8 @@ Haskell, itself included, to combinators run by a C runtime.  Both are
 far more capable languages than SKIjack.  What differs here is the
 target and the form of the check.  The target is the three combinators
 alone, so the compiled compiler is a term of a calculus with a
-three-rule semantics, runnable by any reducer for it.  The check is an
-equality of terms, name by name, against two other implementations,
-and not agreement of the outputs of successive binaries
+three-rule semantics, runnable by any reducer for it.  The check
+compares terms, name by name, against two other implementations
 (\S\ref{sec:related}).
 
 \section{Background}\label{sec:background}
@@ -224,9 +229,9 @@ behaviour.
 
 \paragraph{Measures.}  The size of a term is counted in \emph{atoms},
 the occurrences of $S$, $K$ and $I$ in it written as a tree.  A term of
-$a$ atoms has $2a-1$ tree nodes; an implementation shares equal
-subterms, and we report the number of \emph{distinct nodes} where it
-matters.  The cost of a run is counted in \emph{contractions}, the
+$a$ atoms has $2a-1$ tree nodes; an implementation shares some equal
+subterms, and where it matters we report the number of \emph{distinct
+nodes} the reference compiler builds, counted by object identity.  The cost of a run is counted in \emph{contractions}, the
 applications of the three rules.
 
 \paragraph{The self-interpreter.}  \citet{Davis2027} gives an
@@ -258,11 +263,12 @@ specific meaning.
   \item[Level] A program runs at level 0 when its term is reduced
   directly, and at level 1 when its quotation is given to an
   interpreter with fuel.
-  \item[Scry] A lookup of a path in a namespace, performed by an
-  interpreter on behalf of the program it runs.  The word, like
-  \emph{jet} below, is taken from the Nock tradition \citep{Nock4K}.
-  \item[Jet] Native code that a runtime substitutes for a known
-  subterm.
+  \item[Host] The program outside any term that builds a term's
+  input, runs a reducer and reads the result.  Here it is written in
+  Python.
+  \item[Probing] How a host reads a value out of a term: it applies
+  the term to fresh marker atoms and observes which come back.  It
+  never inspects combinator syntax.
   \item[Structural hash] A Merkle hash of a term's tree: a leaf hashes
   its name and an application hashes the pair of its children's hashes,
   with SHA-256 truncated to 128 bits.  Equal trees have equal hashes
@@ -271,12 +277,13 @@ specific meaning.
 
 \section{The language}\label{sec:language}
 
-SKIjack's feature set was read off the self-interpreter: its fuel
-loop, its dispatch on a constructor, its walk down an application spine
-and its constructors each became a surface construct.  This section
-describes the language briefly; the grammar is in
+SKIjack has a kernel of about a dozen forms, each with one expansion
+into $\{S,K,I\}$.  Its feature set was read off the self-interpreter:
+the fuel loop, the dispatch on a constructor, the walk down an
+application spine and the constructors each became a surface construct.
+This section describes the language briefly; the grammar is in
 Appendix~\ref{sec:language-description} and the full specification,
-with the test that pins each rule, is in the repository.
+with the test that pins each decision, is in the repository.
 
 \subsection{Declarations and kernel forms}\label{sec:kernel-forms}
 
@@ -403,9 +410,10 @@ wf5Omg := { stepErr acc = omega }
 The two compile to 768 and 771 atoms.  They differ by the three atoms
 that separate the two bodies of \texttt{stepErr}, and in nothing else.
 Generation adds no semantics of its own: the generated source is
-ordinary SKIjack, and the interpreter of Listing~\ref{lst:whnfF}
-written out in full compiles to the same 618 atoms as the three-line
-core with generation on.
+ordinary SKIjack, and the nineteen equations of
+Listing~\ref{lst:whnfF} compile to the same 618 atoms as a core that
+gives only the equation for \texttt{step} and leaves the rest to be
+generated.
 
 \subsection{Quotation and levels}\label{sec:quotation-line}
 
@@ -421,7 +429,7 @@ program takes, its failure to terminate within a budget, and its errors
 are values the surrounding program can inspect.  A budget of $k$
 permits $k$ attempts at a step, of which the last must find no redex,
 so a computation of $s$ steps needs fuel $s+1$.  Fuel written
-\texttt{@[]} is supplied by the driver instead, which starts at 8 and
+\texttt{@[]} is supplied by the host instead, which starts at 8 and
 doubles until the run returns something other than a timeout or the
 budget reaches 4{,}096; at that cap the timeout is returned as the
 result.
@@ -440,34 +448,33 @@ new for it.  Two things are specific to the setting.  First, the target
 has no primitive notion of code, so a quotation is Scott data, and the
 operation that runs it is not a primitive but the term \texttt{whnfF},
 or any other interpreter the program declares.  Second, a known
-limitation of the calculus bears on the design, and it is worth stating
-exactly how far.
+limitation of the calculus constrains the design, in one way only.
 
 \paragraph{What is impossible, and what is chosen.}  No closed term $Q$
 over $\{S,K,I\}$ satisfies $Q\,M \twoheadrightarrow \langle M\rangle$
 for every closed $M$ \citep[Thm.~3.2]{JayGivenWilson2011}.  The reason
-is elementary and well known: a definable function sends convertible
+is well known: a definable function sends convertible
 terms to convertible terms, and $\langle\cdot\rangle$ does not; it is
 the reason \texttt{quote} is a special form in Lisp.  That fact rules
 out one design, a runtime operation that returns the syntax of an
 arbitrary value.  It does not determine the rest.  SKIjack quotes only
-terms named before the program runs, has two levels, and does not carry
+terms named before the program runs, has two levels (direct reduction
+and interpreted reduction), and does not carry
 a syntactic representation alongside each value.  These are choices,
 made to keep the compiled terms small and the compilation predictable.
 Other designs are consistent with the fact: a language could pair every
-value with its code, or reify values of restricted types.  Indeed a
+value with its code, or reify values of restricted types.  A
 term that maps each value of a type to the code of a behaviourally
 equal canonical term exists at data types and at some function types,
-and provably fails to exist at others \citep{Davis2027Staging}.  We
-withdraw the stronger wording of the submitted version, which presented
-the design as forced.
+and provably fails to exist at others \citep{Davis2027Staging}.
 
 \subsection{Namespaces}\label{sec:namespace}
 
 An interpreter may take a \emph{resolver} as a parameter: a term from
 paths to answers.  The object language then has a leaf for a lookup,
-written \texttt{?\^{}/a/b} in a quotation, and the interpreter's step
-equation for that leaf asks the resolver.  A path is a list of
+written \texttt{?\^{}/a/b} in a quotation and called a \emph{scry}
+(the word is from the Nock tradition \citep{Nock4K}), and the
+interpreter's step equation for that leaf asks the resolver.  A path is a list of
 constructors of a declared segment type, and a namespace literal
 \begin{quote}\ttfamily
 resolve := ns\{/nat/two => <I>, /nat/three => <K>\}
@@ -476,17 +483,19 @@ compiles to a resolver that compares the incoming path with each key in
 turn, by a structural equality on encodings that is itself a SKIjack
 program of 240 atoms.  A namespace literal is therefore an association
 list: lookup is linear in the position of the key, and costs about
-fifteen thousand contractions per key tried.  A lookup is performed
+fifteen thousand contractions per key tried on the reference reducer.  A lookup is performed
 only if the interpreted program's reduction reaches it; one that is
 discarded by $K$ is never made.  When the resolver has no answer the
-interpreter returns the path it blocked on, and a driver may extend the
+interpreter returns the path it blocked on, and the host may extend the
 namespace and run the program again from the start.
 
 \subsection{Static checks}\label{sec:boundary}
 
-Two checkers run before code is emitted.  Both only reject: for every
-program they accept, the emitted terms are the same with the checkers
-on or off, and this is tested on every program of the corpus.
+Two checkers run before code is emitted: Stage~A, which is syntactic,
+and Stage~B, which infers types.  Both only reject: for every program
+they accept, the emitted terms are the same with the checkers on or
+off, and this is tested on every program of the conformance corpus (22
+programs, \S\ref{sec:evaluation}).
 
 \emph{Stage A} is a pass over the syntax tree.  It checks constructor
 arity where an application denotes data, the completeness and order of
@@ -507,12 +516,9 @@ since \texttt{Zero} compiles to \texttt{K}.  Stage B also carries
 Stage A's restriction on the operands of equality through binders, so
 that \texttt{f x = EQ x Yes} with \texttt{g := f K} is refused.
 
-We make no soundness claim for either stage.  They are specified by
-the list of programs they refuse, each refusal pinned by a test, and
-by the requirement that every program of the corpus passes them
-unchanged.  The submitted version called this property ``boundary
-soundness''; a reviewer correctly described Stage A as a syntactic
-check, and we now describe it as one.
+Each stage is specified by the list of programs it refuses, each
+refusal pinned by a test, and by the requirement that every program of
+the corpus passes it unchanged.  We claim no soundness for either.
 
 \section{Compilation}\label{sec:compilation}
 
@@ -525,18 +531,17 @@ was written from the note this section condenses.
 definitions; its expressions are names, application, parentheses, cells
 of two or more items, axis picks, cases that name each constructor of
 one type exactly once, and lambdas.  It has no cores, macros,
-quotations, scries or namespace literals, and so it is a level-0
-language: an untyped functional language with algebraic data and
-general recursion.
+quotations, scries or namespace literals.  It is therefore a level-0
+language: untyped, with algebraic data and general recursion.
 
-\paragraph{Rules.}  Compilation produces a set of \emph{rules}, a rule
-being a list of formal parameters and a body, and then a closed term
-for each rule.  Seven rules are supplied as a prelude and may be
-overridden by the program: \texttt{pair x y c = c x y},
+\paragraph{Templates.}  Compilation produces a set of
+\emph{templates}, a template being a list of formal parameters and a
+body, and then a closed term for each template.  Seven templates are
+built in (the \emph{prelude}) and a program may override them: \texttt{pair x y c = c x y},
 \texttt{hd p = p K}, \texttt{tl p = p (K I)}, \texttt{nil n c = n},
 \texttt{cons h t n c = c h t}, \texttt{zero z s = z} and
 \texttt{suc n z s = s n}.  The constructor at index $i$ of a type with
-$n$ constructors, with $k$ fields, is the rule with formals
+$n$ constructors, with $k$ fields, is the template with formals
 $f_0 \ldots f_{k-1}\,c_0 \ldots c_{n-1}$ and body
 $c_i\,f_0 \ldots f_{k-1}$.
 
@@ -551,30 +556,39 @@ $\lambda b_1 \ldots \lambda b_k.\,\mathit{body}$.
 
 \paragraph{Lambda lifting.}  A body is generated in a \emph{scope}, the
 list of binders in order.  A name in scope is a variable; $S$, $K$ and
-$I$ are the combinators; any other name refers to its rule.  A chain of
+$I$ are the combinators; any other name refers to its template.  A chain of
 lambdas $\lambda p_1 \ldots \lambda p_m.\,\mathit{body}$ becomes a new
-rule whose formals are the variables of the scope that occur free in
+template whose formals are the variables of the scope that occur free in
 the body, in scope order, followed by $p_1 \ldots p_m$; the lambda is
-replaced by that rule applied to the captured variables.
+replaced by that template applied to the captured variables.
 
 \paragraph{Recursion.}  An equation depends on the equations it names.
 The equations are partitioned into maximal groups whose members reach
 one another.  An equation alone in its group that does not name itself
-is a rule over its binders.  One that does is $Y\,\mathit{gen}$, where
+is a template over its binders.  One that does is $Y\,\mathit{gen}$, where
 $\mathit{gen}$ takes a fresh variable for the equation itself and then
 its binders, and $Y$ is the term
 $S\,(K\,(S\,I\,I))\,(S\,(S\,(K\,S)\,K)\,(K\,(S\,I\,I)))$.  A group of
 $n > 1$ equations shares one fixed point: with
 $\mathit{tuple}\;x_0 \ldots x_{n-1}\;c = c\;x_0 \ldots x_{n-1}$ and
-$\mathit{sel}_j\;t = t\;(\lambda x_0 \ldots x_{n-1}.\,x_j)$, each member
-$j$ has a rule $\mathit{code}_j$ that takes a fresh variable $g$ and
+$\mathit{pick}_j\;x_0 \ldots x_{n-1} = x_j$ and
+$\mathit{sel}_j\;t = t\;\mathit{pick}_j$, each member
+$j$ has a template $\mathit{code}_j$ that takes a fresh variable $g$ and
 then its binders, with every member $m$ named in its body as
 $\mathit{sel}_m\,g$; the group is
 $Y\,(\lambda t.\,\mathit{tuple}\,(\mathit{code}_0\,t) \ldots
 (\mathit{code}_{n-1}\,t))$ and member $j$ is $\mathit{sel}_j$ of it.
+Groups are ordered by declaration, and a lambda in a member's body
+captures $g$ when it names a member.
 
-\paragraph{Abstraction.}  The term of a rule is its body, with each
-reference replaced by the term of the rule referred to, abstracted over
+\paragraph{Refusals.}  A program is refused if a name it uses has no
+template; if a name, constructor or type is declared twice; if a binder
+is named $S$, $K$ or $I$; if a definition takes binders; or if a
+definition refers to itself other than through a recursive equation
+(\texttt{d := e} with \texttt{e := d}).
+
+\paragraph{Abstraction.}  The term of a template is its body, with each
+reference replaced by the term of the template referred to, abstracted over
 its formals from the last to the first by
 \begin{align*}
 [x]\,x &= I, &
@@ -583,7 +597,7 @@ its formals from the last to the first by
 [x]\,(E\,F) &= S\,([x]E)\,([x]F),
 \end{align*}
 tried in that order.  This is the abstraction of \citet{Turner1979b}
-restricted to $S$, $K$ and $I$ with the $\eta$ rule.  It is not
+restricted to $S$, $K$ and $I$, with $\eta$-reduction.  It is not
 optimized, and the size of its output can grow quadratically in the
 number of binders \citep{JoyRaywardSmithBurton1985}; SKIjack accepts
 that cost in exchange for an output determined by these four lines.
@@ -597,8 +611,9 @@ equality check between implementations meaningful.
 
 \subsection{front0}
 
-The front end \texttt{front0} is a SKIjack-0 program of 408 lines.  It
-declares 86 types (characters, tokens, syntax trees, rules,
+The front end \texttt{front0} is the compiler for SKIjack-0, written in
+SKIjack-0.  It is a program of 408 lines that
+declares 86 types (characters, tokens, syntax trees, templates,
 terms and the tables that hold them) and defines 492 names, of which
 one, \texttt{front}, is the compiler.  Compiled by the reference
 compiler, \texttt{front} is a closed term of 128{,}793 atoms, which the
@@ -618,7 +633,7 @@ from that encoding to a running term is the one the calculus provides:
 
 \paragraph{Inside.}  The term performs every stage of
 \S\ref{sec:compilation}.  It lexes the characters into tokens; interns
-each identifier as a binary number, so that its tables of rules, scopes
+each identifier as a binary number, so that its tables of templates, scopes
 and finished terms are tries keyed by bits; parses in two passes, the
 first collecting type declarations so that a case branch knows how many
 binders its constructor takes; desugars; lifts lambdas; finds the
@@ -629,7 +644,7 @@ trie.
 
 \paragraph{Running it.}  A host program builds the input list from the
 source file, applies \texttt{front} to it, reduces, and reads the
-result by applying it to marker atoms and observing which come back.
+result by probing.
 It then computes the structural hash of each term in the output list.
 The reduction is done by Avon \citep{Avon}, a C runtime for $SKI$, in
 its graph-reduction mode with update in place and with no jets
@@ -644,20 +659,24 @@ of $P$ to their compiled terms, and $F = E(P)(\texttt{front})$.  The
 check is:
 \begin{quote}
 $F\,\ulcorner P\urcorner$ reduces to \texttt{ROk} of a list whose
-entries, decoded, are a table $T$ with the same names as $E(P)$ and
+entries, decoded, are a table $T$ with the same names as $E(P)$, in
+the same order, and
 $\mathit{hash}(T(x)) = \mathit{hash}(E(P)(x))$ for every name $x$.
 \end{quote}
 Here $\ulcorner P\urcorner$ is the list of the characters of $P$.  The
-check passes.  The reduction takes 307{,}654{,}424 contractions and,
-with the Python-side compilation of $F$, under fifteen seconds on a
-laptop.\footnote{Avon 0.1.0 at commit \texttt{6720ec6}, SKIjack 0.2.6
+check script establishes this in two steps: it first confirms that the
+second Python implementation of \S\ref{sec:evaluation} and the
+reference compiler give every name of $P$ the same hash, and then
+compares the front end's output with the former.  The check passes.
+The reduction takes 307{,}654{,}424 contractions, and the script
+reports about fifteen seconds for it on a laptop.\footnote{Avon 0.1.0 at commit \texttt{6720ec6}, SKIjack 0.2.6
 at commit \texttt{ab14074}, on an Apple M4 Max.  The contraction count
 is Avon's own in its sharing mode and is not a count on the reference
 reducer.}
 
-Since $T(\texttt{front})$ equals $F$, compiling $P$ with the output of
-the first compilation gives $T$ again: one step reaches the fixed
-point.  Given the term $F$ and a reducer for $SKI$, the compiled front
+Because $T(\texttt{front})$ equals $F$, running the newly compiled
+front end on $P$ is running $F$ on $P$, and yields $T$ again: one
+iteration reaches the fixed point.  Given the term $F$ and a reducer for $SKI$, the compiled front
 end can be regenerated from its source with no Python in the loop.
 
 \subsection{front1}\label{sec:front1}
@@ -665,7 +684,8 @@ end can be regenerated from its source with no Python in the loop.
 A second front end, \texttt{front1}, extends \texttt{front0} to the
 full language.  It is 1{,}660 lines, declares 186 types and defines
 1{,}547 names, and its compiler is a closed term of 4{,}238{,}346
-atoms.  It is still a SKIjack-0 program.  It compiles cores, macros and signatures; generates interpreters from
+atoms.  It is still a SKIjack-0 program.  It compiles the remaining
+forms of the full language: cores, macros and signatures; generates interpreters from
 type declarations as \S\ref{sec:interpreters} describes; compiles
 quotations, level-1 runs, scries, paths and namespace literals; and
 runs both Stage~A and Stage~B before emitting, returning the class of
@@ -673,88 +693,104 @@ the first refusal for a program it rejects.  The type inference of
 Stage~B, over a store of type nodes keyed by number, is thus also a
 closed $SKI$ term.
 
-\texttt{front1} passes the same check as \texttt{front0}: applied to
-its own source, the term the reference compiler gives it returns the
-term of each of its 1{,}547 names, equal by hash to the reference
-compiler's, in 412{,}283{,}771 contractions and 43 seconds.
+\texttt{front1} passes the same check as \texttt{front0}, with two
+differences.  Applied to its own source, the term the reference
+compiler gives it returns the term of each of its 1{,}547 names, equal
+by hash to the reference compiler's (compared directly, and as a set of
+names rather than in order), in 412{,}283{,}771 contractions; the
+script reports 43 seconds for the reduction.  But this run does not use
+the three rules alone.  Without help, the reduction of Stage~B on a
+program this large needs more than 12\,GB, so the check runs Avon with
+two of its native accelerations: the templates of
+\S\ref{sec:compilation}, handed to the runtime so that it instantiates
+a supercombinator's body directly instead of contracting its $S$, $K$
+and $I$ one at a time, and \emph{data jets}, which dispatch constructors
+natively and hold numerals as machine words.  Avon checks each template
+against the term it stands for before using it.  The other
+\texttt{front1} checks of Table~\ref{tab:checks}, and every
+\texttt{front0} check, were run without them.
 
 \section{Evaluation}\label{sec:evaluation}
 
-All of the checks below are scripts or tests in the repository, and
-Table~\ref{tab:checks} lists them.  We ran each for this paper at the
-commits given in \S\ref{sec:fixedpoint}.
+The implementations agree on every program tested.
+Table~\ref{tab:checks} lists the checks; each is a script or a test in
+the repository, and we ran each for this paper at the commits given in
+\S\ref{sec:fixedpoint}.
 
 \begin{table}[htb]
 \centering
-\caption{The agreement checks.  ``Expander'' is the reference compiler;
-``spec0'' is the second Python implementation.  A random program is
+\caption{The agreement checks.  ``Reference'' is the reference
+compiler; ``spec0'' is the second Python implementation.  A random program is
 generated from a seeded grammar of the stated language.}\label{tab:checks}
 \small
 \begin{tabular}{@{}p{1.25in}p{2.2in}p{1.25in}@{}}
 \toprule
 implementations & programs & result \\
 \midrule
-front0, expander, spec0 & the source of front0 (492 names) & equal, by hash \\
-spec0, expander & 1{,}000 random SKIjack-0 programs; the corpus programs in the subset & equal terms \\
+front0, reference, spec0 & the source of front0 (492 names) & equal, by hash \\
+spec0, reference & 1{,}000 random SKIjack-0 programs; the corpus programs in the subset & equal terms \\
 front0, spec0 & 200 random SKIjack-0 programs; 69 programs at the edges of the subset & equal by hash; same refusals \\
-front1, expander & the 22 corpus programs & 18 equal by hash; 4 refused by both, same class \\
-front1, expander & 492 edge programs & same terms or same refusal \\
-front1, expander & 200 random SKIjack-0 programs & equal by hash \\
-front1, expander & 200 random full-language programs & agree; the expander accepts 2 \\
-front1, expander & 200 random typed programs & agree; the expander accepts 180 \\
-front1, expander & the source of front1 (1{,}547 names) & equal, by hash \\
+front1, reference & the 22 corpus programs & 18 equal by hash; 4 refused by both, same class \\
+front1, reference & 492 edge programs & same terms or same refusal \\
+front1, reference & 200 random SKIjack-0 programs & equal by hash \\
+front1, reference & 200 random full-language programs & agree; the reference accepts 2 \\
+front1, reference & 200 random typed programs & agree; the reference accepts 180 \\
+front1, reference & the source of front1 (1{,}547 names) & equal, by hash \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Three implementations.}  The reference compiler (the
-\emph{expander}) is 1{,}554 lines of Python and compiles the full
+\paragraph{Three implementations.}  The reference compiler is 1{,}554 lines of Python and compiles the full
 language.  The second, \texttt{spec0}, is 413 lines of Python written
 from the specification note that \S\ref{sec:compilation} condenses, and
-not from the expander's code; it compiles SKIjack-0 only.  The third is
-\texttt{front0}.  The three share no code.  They share an author, the
-specification, and the choice of abstraction algorithm, which the
-specification fixes.
+not from the reference compiler's code; it compiles SKIjack-0 only.  The third is
+\texttt{front0}.  The two Python implementations share a parser and a
+library routine for bracket abstraction; their desugaring, lambda
+lifting and recursion analysis are separate.  \texttt{front0} shares
+no code with either: its lexer, parser and abstraction are its own
+SKIjack-0 equations.  All three share an author and the
+specification.
 
 \paragraph{The corpus.}  The conformance corpus is 22 programs, each
-kept in two spellings (an ASCII lexicon and a Unicode one that parse to
-equal trees).  They include the self-interpreter and its variants,
+kept in two spellings (ASCII and Unicode, which parse to equal
+trees).  They include the self-interpreter and its variants,
 unary arithmetic, list operations, a namespace with lookups, a digit
 parser over a character type, and a small event-driven kernel.  Four of
-the 22 are fragments that do not compile on their own; every
-implementation must refuse them, with the same class of error.
+the 22 use forms the implementation does not compile yet; Stage~A
+refuses them, and every implementation must refuse them with the same
+class of error.
 
-\paragraph{The earlier evidence.}  Six corpus programs compile to terms
+\paragraph{Hand-built terms.}  The corpus also reproduces six terms
 that \citet{Davis2027} built by hand before the language existed: the
 self-interpreter at 618 atoms, the two interpreters of
 Listing~\ref{lst:t3} at 768 and 771, two interpreters with a resolver
 at 950 and 1{,}066, and the equality on encodings at 240.  The match is
-exact.  We report it as a regression test and no longer as the main
-evidence, since the generator was written to reproduce those terms.
+exact.  We report it as a regression test and not as evidence of
+correctness, since the generator was written to reproduce those terms.
+
 The independent content of that match is narrower: the interpreter
-written out as twenty ordinary equations, with generation switched off,
-compiles to the same 618 atoms, so this compiler's abstraction agrees
+written out as nineteen ordinary equations, with generation switched
+off, compiles to the same 618 atoms, so this compiler's abstraction agrees
 with the one used to build the artifact.
 
 \paragraph{The test suite.}  The Python package has a test suite that
 holds the implementation to the laws its specification states, on every
 corpus program: parsing a rendered program gives the tree that was
-rendered, in either lexicon; compiling the rendering of a compiled term
+rendered, in either spelling; compiling the rendering of a compiled term
 that has been named against the program's own definitions gives that
 term back; both checkers leave the emitted terms unchanged; every
 emitted term is closed over $\{S,K,I\}$.  Where a test reads a value
 out of a compiled term, it applies the term to fresh marker atoms and
 observes which comes back, and never inspects combinator syntax.  At
-the commit above, 1{,}223 tests pass without a runtime present, and the
-756 tests of the two self-hosted front ends pass when Avon is supplied.
+the commit above, 1{,}224 tests pass without a runtime present and 603
+that need one are skipped; with Avon supplied, the two test files for
+the self-hosted front ends pass in full (756 tests).
 
 \subsection{The runtime}\label{sec:runtime}
 
 Every compiled program is a closed $SKI$ term and can be run by any
 reducer for the calculus; the reference reducer is a short Python
-program that reduces by substitution.  The submitted version said this
-and also listed duties ``transferred to the virtual machine host'',
-and a reviewer asked which holds.  Both do, for different things.  A
+program that reduces by substitution.  A
 term's value needs nothing but the three rules.  A host is needed for
 what lies outside any term: building the input, reading the result,
 supplying fuel under the \texttt{@[]} policy, and re-running a program
@@ -768,18 +804,18 @@ Avon implements both: its \emph{copy} strategy reproduces the reference
 counts exactly, and its \emph{share} strategy is the one used for the
 front ends.  Avon's test suite reduces 20{,}000 random terms under both
 strategies and compares the normal forms, and its design note reports a
-differential run of six million random terms against the reference
-reducer with no mismatch; we did not repeat the latter.  The submitted
-version asserted that results under sharing and jets ``have been
-verified identical in the experiments'' without describing an
-experiment; this paragraph is the experiment for sharing, and we make
-no claim here about jets.
+differential of six million runs, over a million random terms, against
+the reference reducer with no mismatch; we did not repeat the latter.  We make no
+claim here about jets.
 
 \begin{table}[htb]
 \centering
 \caption{Contractions for three level-1 runs under Avon's two
-reduction strategies.  All six runs return the same value as the
-reference reducer, whose counts are those of the copy column.}\label{tab:strategies}
+reduction strategies, as run from the SKIjack command line.  All six
+runs return the same value as the reference reducer, whose counts are
+those of the copy column.  A share count depends on how much sharing
+the loaded term carries, so it is a property of the run and not of the
+term.}\label{tab:strategies}
 \small
 \begin{tabular}{@{}lrr@{}}
 \toprule
@@ -822,24 +858,27 @@ compiler on the corpus, on random programs and on its own source.
   the source language; the paper gives none beyond the compilation
   itself.
   \item \emph{Independence.}  All three implementations have one
-  author, and \texttt{spec0} was written from a note that was written
-  after the expander.  The comparison is in the spirit of diverse
+  author, \texttt{spec0} was written from a note that was written
+  after the reference compiler, and the two Python implementations share a
+  parser and an abstraction routine.  The comparison is in the spirit of diverse
   double-compiling \citep{Wheeler2005}, which answers the attack of
   \citet{Thompson1984} by compiling a compiler with a second, unrelated
   one; ours lacks the unrelatedness that argument needs.
   \item \emph{The trusted base.}  The check trusts the reducer, the
   host code that builds the input and reads the output by probing, and
   the hash.  The reducer is a C program of some size and not the three
-  rules.  Its sharing strategy has been compared with the reference
+  rules, and for the \texttt{front1} fixed point it also runs native
+  templates and data jets (\S\ref{sec:front1}).  Its sharing strategy has been compared with the reference
   reducer on random terms (\S\ref{sec:runtime}), and the comparison of
   terms is by a 128-bit hash, not by traversal.
   \item \emph{Scope.}  Both front ends are written in the subset, so
   both fixed points exercise the compilation of SKIjack-0 only.
   \texttt{front1}'s agreement on the rest of the language rests on the
   corpus and on random programs, and the random programs of the full
-  language are a weak test of code generation: the expander accepts 2
+  language are a weak test of code generation: the reference compiler accepts 2
   of the 200 untyped ones, so those mostly test that the two refuse
-  alike.
+  alike.  The 1{,}000 random programs compare the two Python
+  implementations only.
   \item \emph{Size of the evidence.}  The corpus is 22 programs.  The
   random programs are drawn from grammars written by the author of the
   compilers.
@@ -881,11 +920,10 @@ ships its own combinator file so that a C compiler suffices to
 bootstrap it.  Both target a combinator set chosen for speed, with
 machine integers and primitive operations in the runtime, and both
 compile a language far larger than ours.  SKIjack differs in three
-respects, none of which makes it more useful as a compiler: the target
-has no primitive at all; the compiler's term is compared for equality
-with the output of two separately written compilers; and the terms are small enough in kind, if not in
-number, that they are also the objects of a mechanized
-development.\footnote{The Lean development \texttt{lean-ski} pins terms
+respects.  Its target has no primitive at all.  Its compiler's term is
+compared for equality with the output of two separately written
+compilers.  And its terms are simple enough in kind, if not small in
+number, that a mechanized development can pin them.\footnote{The Lean development \texttt{lean-ski} pins terms
 emitted by this compiler and proves properties of them; it is not used
 in this paper.}  The first compiler written in its own language is
 credited to \citet{Bohm1954} \citep{KnuthPardo1980}.
@@ -912,10 +950,12 @@ family of small languages over combinators begins with the CUCH of
 \section{Conclusion}
 
 SKIjack compiles a small functional language to the three combinators
-and nothing else, and its compiler is now a term of that calculus which
-rebuilds itself from its own source.  The evidence that the compilation
-is what its specification says is an equality of terms between that
-term's output and two other implementations.  The evidence does not
+and nothing else, and its compiler is a term of that calculus which
+reproduces itself from its own source.  Two front ends do so: one for
+the subset they are both written in, of 492 names, and one for the full
+language with its two static checkers, of 1{,}547.  The evidence that
+the compilation is what its specification says is an equality of terms
+between those terms' output and other implementations.  The evidence does not
 reach correctness against a semantics, and the plain next steps are the
 ones \S\ref{sec:threats} names: an implementation by another hand, and
 a formal statement of the source language against which the emitted
