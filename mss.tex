@@ -76,15 +76,15 @@
 \DeclareMathOperator{\arity}{arity}
 \DeclareMathOperator{\Drop}{Drop}
 
-%% JFP style: titles, headings and captions are sentence case.
-\title{SKIjack:  A low-level native language for the $SKI$ calculus}
+%% Sentence case for titles, headings and captions.
+\title{SKIjack: A self-hosted compiler for the $SKI$ calculus}
 \titlerunning{SKIjack}
 
 \author{N. E. Davis}[https://orcid.org/0000-0002-1131-8319]
 \affiliation{ZeroAttest, Champaign, Illinois, USA}
 \authorrunning{N. E. Davis}
 
-\keywords{combinatory logic, SKI calculus, metacircular interpreters,
+\keywords{combinatory logic, SKI calculus, self-hosting compilers,
   bracket abstraction, supercombinators}
 
 \begin{CCSXML}
@@ -97,18 +97,12 @@
 <concept>
 <concept_id>10011007.10011006.10011041</concept_id>
 <concept_desc>Software and its engineering~Compilers</concept_desc>
-<concept_significance>300</concept_significance>
-<concept>
-<concept_id>10003752.10010124.10010131</concept_id>
-<concept_desc>Theory of computation~Program semantics</concept_desc>
-<concept_significance>300</concept_significance>
+<concept_significance>500</concept_significance>
 </concept>
 </ccs2012>
 \end{CCSXML}
-\ccsdesc[500]{Software and its engineering~General programming languages}
-\ccsdesc[300]{Software and its engineering~Compilers}
-\ccsdesc[300]{Theory of computation~Program semantics}
-
+\ccsdesc[500]{Software and its engineering~Functional languages}
+\ccsdesc[500]{Software and its engineering~Compilers}
 
 % License defaults to cc-by.
 \paperdetails{
@@ -116,321 +110,192 @@
   area={Interpreters, virtual machines and compilers},
 }
 
-
-
 \begin{document}
-
 
 \maketitle
 
-% Programming's checklist requires the abstract to state, in order: 
-% Context, Inquiry, Approach, Knowledge, Grounding, Importance
-% (<=500 words).
 \begin{abstract}
-Over a homoiconic calculus the designer chooses where quotation
-happens, and the metacircular tradition gets it for free.  Over the
-$SKI$ combinator calculus no such choice exists: no closed term quotes
-every live term so reification is metalevel by theorem and a
-language's staging boundary is fixed prior to even its syntax.
-\citet{Davis2027} built a 618-atom self-interpreter for $SKI$ in $SKI$
-and authored the semantics of new symbols at one site of it, by hand,
-suggesting the desirability of a more declarative approach.
+SKIjack is a small functional language that compiles to closed terms of
+the $SKI$ combinator calculus, with no primitive data, numbers or
+operations beyond the three combinators.  This paper reports that its
+compiler is self-hosted, and says exactly what that was checked to mean.
 
-We ask what language that discipline permits: whether the hand
-construction can become declarations without changing the terms it
-produces, and what the theorem forces on the language's shape rather
-than leaves to taste.
+The compiler's front end is written in a subset of the language and
+compiles to one closed term of 128{,}793 atoms.  Applied to the
+characters of its own source, that term reduces to the compiled term of
+each of its 492 named definitions, and each equals the term that a
+reference compiler in Python produces for the same name, compared by a
+structural hash.  A second Python compiler, written from the prose
+specification rather than from the first, agrees with both on the front
+end's source and on a thousand random programs.  A larger front end
+written in the same subset compiles the full language, including both
+of its static checkers; it reproduces itself in the same sense, and
+agrees with the reference compiler on every program of the conformance
+corpus.
 
-The feature set of SKIjack is read off the artifact as a consequence.
-Its fuel loop, dispatch, spine walker and atoms each become a surface
-construct, and declaring an object language generates an interpreter's
-furniture.  A program runs at one of two levels; at the second, a
-quotation runs under a named interpreter with an explicit fuel budget,
-so its steps, divergence and errors are observable.  A namespace is a
-core parameter: paths are literals of a declared type, compared
-structurally on their encodings, and a blocked run is replayed under a
-namespace that only grows.  Quotation is available at compile time
-only, and a checker refuses every occupant of a data position it can
-prove to be a function.
-
-We demonstrate six SKIjack programs which compile to the hand-built 
-artifacts atom for atom.  A lookup is a redex rather than an effect: a
-lookup discarded by $K$ is never performed, and one left unforced under
-an unsaturated $S$ comes back unread.  Lookup cost is linear in a fact's
-position in the literal.  The same term is quotable as a name and
-refused as a parameter, which locates the line between eval and reify
-at when a term is known rather than what it is.
-
-A claim is an exact term identity or a contraction count on a
-reference reducer; values are read behaviourally, not by inspecting
-combinator syntax.
-
-Over a non-homoiconic instruction set the staging line is a theorem
-rather than a design decision, and a language can make it visible in
-its syntax.  Interpreters and namespaces are then ordinary terms a
-program names, the ground on which a native runtime will stand.
+We describe the language, specify the compilation of the subset term
+for term, and state what the fixed point establishes and what it does
+not: it shows that three implementations agree and that the compiler
+can be rebuilt from its source by reduction alone; it does not show
+that the compiler is correct, and all three implementations have one
+author.
 \end{abstract}
-
-
 
 \section{Introduction}\label{sec:intro}
 
-Over a homoiconic calculus (Lisp, Nock) the metacircular tradition
-\citep{McCarthy1960,Nock4K} gets 
-quotation for free and the language designer chooses where evaluation 
-stages live. Over a non-homoiconic calculus no such choice is possible: 
-Proposition 3.1 of \citet{Davis2027}, which follows from Theorem 3.2
-of \citet{JayGivenWilson2011}, demonstrates that no closed term quotes
-\emph{every} live term, so the compile-time/runtime 
-line is fixed prior to the language's design;
-the two operations the calculus cannot do for itself, quote and 
-recognize, must go to the compiler and the virtual machine 
-respectively.  \citet{Davis2027} presented a metacircular evaluator for 
-$SKI$ which is written and evaluated in the same combinator system.  
-This capacity 
-immediately suggests the construction of a battery of computational 
-conveniences and abstractions within the same system; to wit, a 
-language.  We present SKIjack (pronounced ``skyjack''), a 
-closed-supercombinator macro-like language built in and targeting the 
-non-homoiconic $SKI$ calculus as its  instruction set architecture.  
-Every named entity compiles to a closed term and every name is resolved 
-before anything runs, so the language has no runtime environment to 
-address: bracket abstraction has already closed what a subject-oriented 
-calculus would have to carry.  SKIjack is evaluable on any $SKI$ 
-interpreter as a virtual machine.
+The $SKI$ calculus has three combinators and one operation,
+application.  It has no variables, no numbers and no data.  It is a
+standard target for the compilation of functional languages, by bracket
+abstraction \citep{Turner1979,Turner1979b}, but compilers that use it
+in practice extend it: with further combinators chosen for efficiency,
+with machine integers, and with primitive operations
+\citep{ClarkeEtAl1980,PeytonJones1987,LynnCompilerQuest,Augustsson2024}.
 
-% The asymmetry that forces the staging line is older than either
-% calculus's programming languages, and naming it early makes the rest of
-% the design read as consequence rather than taste.  \citet{Bohm1968}
-% proved that two distinct $\beta\eta$-normal forms can always be told
-% apart from the outside: some context applies them to arguments and
-% recovers any two results we please.\footnote{Stated for the
-% $\lambda$-calculus and for $\beta\eta$-distinct normal forms; see also
-% \citet[\S10.4]{Barendregt1984}.  The probes this paper uses run on
-% Scott-encoded data under weak reduction, which is not that setting, so
-% we cite separability for the asymmetry it names and not as a
-% completeness result for the method.}  \citet{JayGivenWilson2011} proved
-% that no combinator can take another apart from the inside.  Both papers
-% of this pair live in the gap between those two results.  Reading a
-% compiled term by applying it to fresh markers and seeing which one comes
-% back is the outside; Proposition 3.1 is the inside; and a VM jet is
-% permitted to factorise a live term precisely because it is the Turing
-% machine with the term on its tape, which is to say outside as well.
-% Quotation goes to the compiler and recognition to the VM not
-% because that is convenient but because those are the only places the
-% operations exist.
+SKIjack takes the calculus without extension.  A SKIjack program
+compiles to closed terms over $\{S,K,I\}$ and nothing else: data are
+Scott-encoded functions, numerals are unary, recursion is the
+fixed-point combinator written out in fourteen atoms, and an
+interpreter for an object language is a term like any other.  The
+language exists to make programs of some size writable in this setting,
+and in particular to make the self-interpreter of \citet{Davis2027}
+and its variants expressible as declarations rather than as terms
+assembled by hand.
 
-The \texttt{whnfF} metacircular interpreter and \texttt{UQ} unquoter 
-function presented in \citet{Davis2027} are the starting point for our 
-work.  That paper discussed extensions to the $SKI$ calculus built on
-higher layers of interpreters, introducing an \texttt{Err} error type,
-a \texttt{Maybe} partiality type, and discussed implications such as
-namespace value retrieval and other innovations.  By authoring a new
-symbol at one site, the \texttt{whnfF} approach enables extension and 
-modification of the combinator's semantics, permitting it to behave more
-like a language than a mere combinator system.  This paper presents
-such a language, SKIjack, and three contributions for $SKI$ combinator
-research.  First, object-language declarations that generate an
-interpreter's furniture---constructors, case, spine walker,
-rebuilder, default step equations and fuel loop---so that authoring a
-semantics at one site is a declaration rather than a term construction,
-and costs nothing over the hand construction: six programs compile to
-the artifacts of \citet{Davis2027} atom for atom.  Second, a two-level
-execution model in which a quotation is run under a named interpreter
-with an explicit fuel budget, so that a program's steps, divergence and
-errors are observable because the interpreter is an ordinary term the
-program names.  Third, a namespace as a language feature: a resolver is
-a core parameter, paths are restricted to literals of a declared path
-type and compared structurally, and the namespace literal compiles to a
-resolver.
+A compiler with so austere a target raises a plain question: how do we
+know that the terms it emits are the terms it should emit?  The
+submitted version of this paper answered by reproducing six terms that
+had been built by hand, which is a weak answer, because the compiler
+was designed to reproduce them.  This version gives a different one.
+The compiler's front end is now written in SKIjack and compiled to a
+closed $SKI$ term, and that term, given its own source, reproduces
+itself.
+
+\paragraph{Contributions.}
+\begin{enumerate}[nosep]
+  \item A language, SKIjack, whose kernel is about a dozen forms, each
+  with one expansion into $\{S,K,I\}$ (\S\ref{sec:language}), and a
+  term-for-term specification of the compilation of the subset the
+  front end is written in (\S\ref{sec:compilation}).
+  \item A front end for that subset, written in the subset: one closed
+  term that lexes, parses, lambda-lifts and abstracts a program given
+  as characters.  Applied to its own source it returns the term of each
+  of its 492 names, equal by structural hash to the terms a reference
+  compiler in Python emits (\S\ref{sec:selfhost}).
+  \item A cross-check by a second Python implementation written from
+  the specification, on the front end's source and on a thousand random
+  programs; and a second, larger front end in the same subset that
+  compiles the full language, with both static checkers, and agrees
+  with the reference compiler on the conformance corpus, on random
+  programs and on its own source (\S\ref{sec:evaluation}).
+  \item An account of what these checks do and do not establish
+  (\S\ref{sec:threats}).
+\end{enumerate}
+
+Self-hosting compilers that target combinators exist, and we do not
+claim the first.  \citet{LynnCompilerQuest} bootstraps a Haskell
+compiler from a small C runtime through a chain of compilers, each
+compiled by the last, and MicroHs \citep{Augustsson2024} compiles
+Haskell, itself included, to combinators run by a C runtime.  Both are
+far more capable languages than SKIjack.  What differs here is the
+target and the form of the check.  The target is the three combinators
+alone, so the compiled compiler is a term of a calculus with a
+three-rule semantics, runnable by any reducer for it.  The check is an
+equality of terms, name by name, against two other implementations,
+and not agreement of the outputs of successive binaries
+(\S\ref{sec:related}).
 
 \section{Background}\label{sec:background}
 
-The calculus is the usual one.  Terms are built from $S$,
-$K$ and $I$ by application alone, written
-left-associatively, with the rules $I\,x \to x$, $K\,x\,y \to x$ and
-$S\,f\,g\,x \to f\,x\,(g\,x)$.  There are no variables and so no
-binding, no substitution and no environment; a surface language with
-binders reaches this calculus by bracket abstraction, which is the whole
-of the compiler's back end \citep{Turner1979b}.
+\paragraph{The calculus.}  Terms are built from $S$, $K$ and $I$ by
+application, written left-associatively, with the rules $I\,x \to x$,
+$K\,x\,y \to x$ and $S\,f\,g\,x \to f\,x\,(g\,x)$.  Reduction is weak
+(no reduction under an unsaturated combinator) and leftmost-outermost,
+so an argument is reduced only when the head needs it.  A surface
+language with binders reaches this calculus by bracket abstraction
+\citep{Turner1979b}.
 
-Data are Scott-encoded.  A datum of an $n$-constructor type is a function
-of $n$ continuations that applies the one belonging to its own
-constructor to its own fields, so a value \emph{is} its own case
-analysis and there is no separate eliminator
-\citep{Scott1962,Jansen2013,BohmBerarducci1985}.  The order of the
-continuations is the order of the declaration, and it is part of the
-interface rather than a convention: a wrong continuation order is not a
-type error but silently different behaviour, which is why
-\S\ref{sec:boundary} treats case completeness and order as the first
-thing a checker owes an author.
+\paragraph{Scott encoding.}  A datum of a type with $n$ constructors is
+a function of $n$ continuations that applies the one belonging to its
+own constructor to its own fields \citep{Scott1962,Jansen2013}.  A
+value is thus its own case analysis.  The order of the continuations is
+the order of the constructors in the type's declaration, and it is part
+of the interface: a wrong order is not an error but silently different
+behaviour.
 
-The artifact this paper compiles to was built by \citet{Davis2027}: a
-fueled normal-order self-interpreter for $SKI$ at 618 atoms, with an
-unquoter \texttt{UQ} at 43 atoms, and structural equality on encoded
-terms at 240.  A fueled run that performs $s$ contractions requires
-$s+1$ steps.
-That paper reported the interpreter running a one-step object reduction
-in 340 host contractions, running the unquoter's output in 91,556, and
-running \emph{itself} in 504,930; it also proved the proposition around
-which SKIjack is organized, that no closed term quotes every live term.
+\paragraph{Measures.}  The size of a term is counted in \emph{atoms},
+the occurrences of $S$, $K$ and $I$ in it written as a tree.  A term of
+$a$ atoms has $2a-1$ tree nodes; an implementation shares equal
+subterms, and we report the number of \emph{distinct nodes} where it
+matters.  The cost of a run is counted in \emph{contractions}, the
+applications of the three rules.
 
-We distinguish three different measures for the size of the 
-interpreter: atoms, nodes, and distinct nodes.  The interpreter is 618 
-\emph{atoms}; as a tree that is 1{,}235 \emph{nodes}; and sharing 
-brings the graph to 348 \emph{distinct nodes}, counted by identity as 
-the term is built (by structure it is 147).  Atoms are the default unit.
+\paragraph{The self-interpreter.}  \citet{Davis2027} gives an
+interpreter for $SKI$ as an $SKI$ term.  We restate what this paper
+uses.  An $SKI$ term is encoded as a datum of the type
+\texttt{term === S | K | I | App term term}, and the encoding of $M$ is
+written $\langle M\rangle$.  The interpreter \texttt{whnfF}, of 618
+atoms, takes a Scott numeral $n$ and an encoded term, and performs at
+most $n$ leftmost-outermost steps on the encoding: it returns
+\texttt{Just} of the encoded weak head normal form if it reaches one,
+and \texttt{Nothing} if the budget runs out.  The numeral is called
+\emph{fuel}.  A companion term \texttt{UQ}, of 43 atoms, maps
+$\langle M\rangle$ to a term that behaves as $M$.  The source of both
+is Listing~\ref{lst:whnfF}; the terms and the counts reported for them
+are in a public artifact \citep{Davis2027}, and nothing in this paper
+depends on a claim of that paper beyond those terms.
 
-\section{Lineage}\label{sec:lineage}
+\paragraph{Terms used in this paper.}  Several words below have a
+specific meaning.
+\begin{description}[nosep,leftmargin=1.2em]
+  \item[Equation] A definition with parameters, \texttt{f x y = body}.
+  \item[Supercombinator] The closed term an equation compiles to
+  \citep{Hughes1982}.
+  \item[Core] A named group of equations declared together, written
+  \texttt{name := \{ ... \}}; an interpreter is declared as a core.
+  \item[Macro] A definition expanded at each use before compilation.
+  \item[Quotation] The form \texttt{<t>}, which the compiler replaces
+  by the encoding $\langle t\rangle$.
+  \item[Level] A program runs at level 0 when its term is reduced
+  directly, and at level 1 when its quotation is given to an
+  interpreter with fuel.
+  \item[Scry] A lookup of a path in a namespace, performed by an
+  interpreter on behalf of the program it runs.  The word, like
+  \emph{jet} below, is taken from the Nock tradition \citep{Nock4K}.
+  \item[Jet] Native code that a runtime substitutes for a known
+  subterm.
+  \item[Structural hash] A Merkle hash of a term's tree: a leaf hashes
+  its name and an application hashes the pair of its children's hashes,
+  with SHA-256 truncated to 128 bits.  Equal trees have equal hashes
+  however their subterms are shared.
+\end{description}
 
-SKIjack is a language entirely based on the $SKI$ combinator calculus,
-and in particular on improving the expressiveness of $SKI$ reasoning by
-the introduction of a standard machinery in the form of generated
-supercombinators.  We briefly survey the historical and technical 
-lineage of pure combinator computation that informs SKIjack's design.  
-SKIjack is far from the first language or machine concept to lean into
-pure combinator computing.  The present paper leans on five classic 
-results from Corrado B\"ohm's work:
-\begin{enumerate}[nosep]
-  \item  \emph{CUCH}.  \citet{BohmGross1966} introduced the CUCH 
-  (CUrry-CHurch), a surface for writing programs whose meaning is given 
-  by combinators.  The $SKI$ calculus (including SKIjack) operates 
-  under a more severe constraint:  while CUCH's designers were able to 
-  place its affordances such as quotation wherever they pleased, pure 
-  $SKI$ calculus cannot quote expressions (Proposition~3.1 of
-  \citet{Davis2027}).
-  \item  \emph{Separability}.  \citet{Bohm1968} proved that if two 
-  closed $\lambda$-terms are $\beta\eta$-normal and $\beta\eta$-distinct 
-  then for any two terms $P$ and $Q$ chosen in advance there are 
-  arguments sending the first to $P$ and the second to $Q$.  What we 
-  take from this is directional and nothing more: structure is 
-  available from outside a term and not from within it.  It does not 
-  transfer to our setting term for term, and the counterexample is the 
-  one \citet{Davis2027} uses to motivate Proposition 3.1---$S\,K\,K$ 
-  and $I$ are distinct normal forms of weak combinatory logic that 
-  agree on every argument, so no applicative context separates them.  
-  What licenses the practice of this paper is therefore not Böhm's 
-  theorem but the metalevel: a host may read a term's syntax.  Our 
-  fresh-marker probes are a behavioural check and not a decision 
-  procedure for term identity, which we settle by structural hash.
-  \item  \emph{Term-algebra schema}.  A type declaration generates its 
-  constructors and its case form by the schema
-  \citet{BohmBerarducci1985} gave for term algebras, in the Scott 
-  variant \citep{Scott1962,Jansen2013} rather than the Church one:  an 
-  interpreter's step function wants case analysis in place of a fold 
-  which fixes the declaration order as the continuation order.
-  \item  \emph{First self-compiling compiler}.  The first compiler 
-  written in its own language is recognized as \citet{Bohm1954}, his 
-  1951 dissertation at ETH Z\"urich \citep{KnuthPardo1980}.  In the 
-  case of SKIjack, the compiler carries out quotation at compile time.
-  \item  \emph{Self-interpreter with a normal form}.  Finally,
-  \citet{BerarducciBohm1993} gave a self-interpreter of the 
-  $\lambda$-calculus having a normal form.  
-\end{enumerate}
-Bracket abstraction permits the procedural compilation of a low-level 
-applicative language to combinators \citep{Turner1979}; there is a 
-related abstraction algorithm \citep{Turner1979b}.  That technique was 
-realized in hardware as the ``$SKI$ Machine'' (SKIM), a 
-graph-reduction machine built on a fixed ``Turner set'' of combinators 
-\citep{ClarkeEtAl1980}, and in its successor 
-\citep{StoyeClarkeNorman1984,Stoye1985}.  \citet{Hughes1982} then 
-introduced the supercombinator---the closed abstraction compiled as 
-one unit---expressly as the alternative to a fixed set, whose 
-expansions grow with the program; the compiled-graph-reduction line 
-that followed runs through the G-machine \citep{Johnsson1984}.  Our 
-own position is the awkward one of taking both: we lift as Hughes does 
-and then abstract each supercombinator into $\{S,K,I\}$, re-incurring 
-the growth he set out to avoid, and pay down this debt with the virtual 
-machine semantics of \S\ref{sec:runtime}.  (A standard account of the 
-whole pipeline has been given by \citet{PeytonJones1987}.)  The SKIM 
-tradition operated with a fixed set of recognized combinators executed 
-natively in microcode, an accelerated process comparable to the ``jet''
-approach we will adopt in this work.  Much of this work was concerned
-with the cost of any particular abstraction, in combinators per source 
-symbol \citep{Noshita1985,JoyRaywardSmithBurton1985}, and we report atom
-counts in line with that tradition.
+\section{The language}\label{sec:language}
 
-In the preceding research program, the interpreter lived either in a 
-machine (Turner) or in microcode (SKIM), with the reduction engine as 
-an external given.
-The object introduced by \citet{Davis2027} is a 618-atom 
-self-interpreter which exists as a term within the language it 
-interprets.  Previous supercombinator work has had no reason to write
-such an artifact; its self-application question was the compiler
-bootstrapping in its own source language, not the reducer reducing
-itself, and so the tower, the per-level cost, and the encoding boundary
-never arose there.
+SKIjack's feature set was read off the self-interpreter: its fuel
+loop, its dispatch on a constructor, its walk down an application spine
+and its constructors each became a surface construct.  This section
+describes the language briefly; the grammar is in
+Appendix~\ref{sec:language-description} and the full specification,
+with the test that pins each rule, is in the repository.
 
-However, pursuant to the introduction of a self-interpreter as a term 
-within the language, new considerations arise.  Staging becomes a design 
-problem: Turner's SASL could not quote either, but because no SASL 
-program was trying to run another SASL program under a fuel budget, 
-there was no obligation to address the lack.  Declaring an object 
-language becomes a language feature, since an interpreter's  
-constructors, case form, spine walker, rebuilder and fuel loop can be 
-generated from the declaration rather than written.  Finally, the native 
-compiler owes its output a strict discipline:  expansion is bijective, 
-terms lift back to named source, and the dictionary is published and 
-keyed by structural hash.  This discipline becomes crucial because the 
-emitted term is simultaneously the object of study and the key a VM 
-matches on, whereas nobody expected to read the output of a SASL  
-compiler.
+\subsection{Declarations and kernel forms}\label{sec:kernel-forms}
 
-This last merits an aside.  A virtual machine 
-(\S\ref{sec:runtime}) may identify supercombinators of arbitrary size
-and reduce them against a table of known outcomes in native code (what
-we call a ``jet'', short for ``jet-accelerated code'', a term from the 
-Nock computing lineage).  Mechanically, such a procedure
-corresponds to Turner's extended combinator set and SKIM's microcode.  
-However, our theorem does not licence arbitrary native code replacement;
-the interpreter jet performs a structural recognition that no
-term can perform for itself and thus is not an optimization of an
-operation the language has.  The operational consequence of this
-prohibits a jet from quoting on behalf of a running term.  The
-VM is addressed briefly in \S\ref{sec:runtime}.
-
-The metacircular and reflective-tower literature is surveyed in \citet{Davis2027} and not repeated here; this section covers the combinator-machine lineage specific to SKIjack's design.
-
-\section{The interpreter}\label{sec:interpreter}
-
-The \texttt{whnfF} function (Listing~\ref{lst:whnfF}) forms the centerpiece of the interpreter, 
-responsible for reducing terms to weak head normal form.  It
-orchestrates the evaluation strategy for the language, ensuring that 
-terms are reduced correctly according to the operational semantics.
-It also suggests the language features that are necessary to support 
-such an evaluation strategy, which will emerge in SKIjack as primitives.
-There is also an unquoter function \texttt{UQ}, responsible for 
-converting weak head normal forms back into their original syntactic 
-representation.  This is necessary for maintaining the correspondence 
-between the evaluated terms and their original syntactic forms, ensuring 
-that the interpreter's output can be related back to the source code.
-In \citet{Davis2027}, we simply named the features by their operational
-significance as a shorthand; here they become language elements in their
-own right.
-
-Table~\ref{tab:atoms} gives some typed forms with their defining 
-equations and with closed $\{S,K,I\}$ terms emitted by the expander
-(i.e., compiled output).  Three of the six reduce to
-the same term, and two more are a second same term.  This results because
-a Scott datum is its own case analysis, so the first constructor of any 
-two-constructor type discards the remaining continuation and is $K$, 
-whatever the type was called, and a one-field second constructor applies 
-one continuation to one field and is the same eight atoms whether the 
-field is a numeral or a term.  SKIjack maintains the type discipline at
-compile time (\S\ref{sec:boundary}), but at the level of compiled terms 
-the type distinctions are erased.  A checker may reject a program
-that offers a numeral where a list is wanted, but nothing downstream of 
-the expander could tell the two apart, because downstream of the 
-expander they are one object.  %(It is also why the dictionary that 
-% names these expansions is keyed by the hash of a term and not by a 
-% name.)
+A program is a sequence of declarations: types, equations, cores,
+macros and definitions.  A type declaration is an ordered list of
+constructors with their field types,
+\begin{quote}\ttfamily
+term === S | K | I | App term term
+\end{quote}
+and generates each constructor as the Scott term
+$\lambda\,\mathit{fields}.\,\lambda c_1\ldots c_n.\,c_i\,\mathit{fields}$.
+Table~\ref{tab:atoms} shows some constructors and the terms they
+compile to.  Types are erased by compilation: the first constructor of
+any two-constructor type is $K$, whatever the type is called.
 
 \begin{table}[htb]
 \centering
-\caption{Some significant forms, their definitions, and the terms they 
-compile to.  The first constructor of each pair is the same single atom 
-and the one-field second constructors are the same eight; only
-\texttt{cons}, which carries two fields, is distinct.}\label{tab:atoms}
+\caption{Some constructors, their definitions, and the terms they
+compile to.}\label{tab:atoms}
 \footnotesize
 \begin{tabular}{@{}l l >{\raggedright\arraybackslash\ttfamily}p{3.35in} r@{}}
 \toprule
@@ -438,428 +303,54 @@ and the one-field second constructors are the same eight; only
 \midrule
 \texttt{nil}            & $\lambda n.\lambda c.\,n$       & K & 1 \\
 \texttt{cons}\;$h\;t$   & $\lambda n.\lambda c.\,c\,h\,t$ & S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K)) & 22 \\
-\texttt{nothing}        & $\lambda n.\lambda j.\,n$       & K & 1 \\
-\texttt{just}\;$x$      & $\lambda n.\lambda j.\,j\,x$    & S (K K) (S (K (S I)) K) & 8 \\
 \texttt{zero}           & $\lambda z.\lambda s.\,z$       & K & 1 \\
 \texttt{suc}\;$n$       & $\lambda z.\lambda s.\,s\,n$    & S (K K) (S (K (S I)) K) & 8 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The metacircular evaluator uses these object terms to represent the 
-basic constructs of the language within itself.  Next, \texttt{whnfF}
-itself is composed of 618 atoms built from a few pieces.
-Table~\ref{tab:whnfF} inventories \texttt{whnfF}'s parts, smallest 
-first, with the term each part compiles to.  By reading the lower block 
-from the bottom upwards, the interpreter assembles itself out of the 
-upper one.
-\begin{multicols}{2}
-\begin{enumerate}[nosep]
-  \item \texttt{hd}, the head extractor;
-  \item \texttt{tl}, the tail extractor;
-  \item \texttt{resI}, the $I$ result equation;
-  \item \texttt{resK}, the $K$ result equation;
-  \item \texttt{Y}, the fixed-point combinator;
-  \item \texttt{resS}, the $S$ result equation;
-  \item \texttt{pair}, the pair constructor;
-  \item \texttt{App}, the application constructor;
-  \item \texttt{UQ}, the unquoter;
-  \item \texttt{rb1}, the first rebuilder equation;
-  \item \texttt{spApp}, the spine application handler;
-  \item \texttt{rb}, the rebuilder;
-  \item \texttt{stepI1}, the first $I$ step equation;
-  \item \texttt{stepK2}, the second $K$ step equation;
-  \item \texttt{stepI}, the $I$ step equation;
-  \item \texttt{stepK1}, the first $K$ step equation;
-  \item \texttt{stepK}, the $K$ step equation;
-  \item \texttt{sp}, the spine walker;
-  \item \texttt{stepS3}, the third $S$ step equation;
-  \item \texttt{stepS2}, the second $S$ step equation;
-  \item \texttt{stepS1}, the first $S$ step equation;
-  \item \texttt{stepS}, the $S$ step equation;
-  \item \texttt{step}, the step walker from the spine to the head leaf;
-  \item \texttt{loop1}, the first loop equation; and
-  \item \texttt{whnfF}, the whole interpreter.
-\end{enumerate}
-\end{multicols}
+The kernel has about a dozen expression forms, and each has one
+expansion: a name resolves in a compile-time table; juxtaposition is
+application; a cell \texttt{[a b]} is the Scott pair
+$\lambda c.\,c\,a\,b$; an axis pick \texttt{n@e} is a chain of pair
+projections, one per bit of \texttt{n}; a lambda and an equation are
+bracket abstraction over their binders; a case
+\texttt{e |> \{ C x body; ... \}} applies the scrutinee to one
+continuation per constructor, in declaration order; a quotation is an
+encoding computed by the compiler; and a run hands a quotation to an
+interpreter.  Every name is resolved before anything runs, so a
+compiled program has no environment and performs no lookup of its own
+names.
 
-\begin{table}[htb!]
-\caption{Every named part of the \texttt{whnfF} interpreter, ordered by 
-size.  Above the rule, the closed $\{S,K,I\}$ term in full; below it, 
-the same term named against the parts above by $\mathit{lift}$, which
-renames exact structural matches and nothing else.  Where several names
-share one term---\texttt{Just} and \texttt{suc} are the same eight
-atoms---the source's own name is shown.}\label{tab:whnfF}
-\centering\footnotesize
-\begin{tabular}{@{}l r >{\raggedright\arraybackslash\ttfamily}p{\dimexpr\linewidth-78pt\relax}@{}}
-\toprule
-\textrm{part} & \textrm{atoms} & \textrm{expansion} \\
-\midrule
-\texttt{hd}     &   4 & S I (K K) \\
-\texttt{tl}     &   5 & S I (K (K I)) \\
-\texttt{resI}   &  11 & S (K K) (S (K K) (S (K (S I)) K)) \\
-\texttt{resK}   &  13 & S (K K) (S (K (S (K K))) (S (K (S I)) K)) \\
-\texttt{Y}      &  14 & S (K (S I I)) (S (S (K S) K) (K (S I I))) \\
-\texttt{resS}   &  15 & S (K (S (K K))) (S (K (S (K K))) (S (K (S I)) K)) \\
-\texttt{pair}   &  17 & S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K) \\
-\texttt{App}    &  32 & S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K)))) \\
-\texttt{UQ}     &  43 & S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (S (S I (K S)) (K K)) (K I)))) (S (K K) (S (S (K S) (S (K (S (K S))) (S (K K)))) K))) \\
-\texttt{rb1}    &  44 & S (S (K S) (S (K K) (S (K S) K))) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K)))))) \\
-\texttt{spApp}  &  48 & S (S (K S) (S (K K) (S (K S) (S (K (S (K S))) (S (K K)))))) (K (S (K K) (S (K (S (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))) K))) \\
-\texttt{rb}     &  74 & S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (K S) (S (K (S I)) K)))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) K))) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))))))) \\
-\midrule
-\texttt{stepI1} & 86 & S (K (S (K Just))) rb \\
-\texttt{stepK2} & 89 & S (K K) stepI1 \\
-\texttt{stepI} & 92 & S hd (K stepI1) \\
-\texttt{stepK1} & 99 & S (K (S hd)) (S (K K) stepK2) \\
-\texttt{stepK} & 105 & S hd (K stepK1) \\
-\texttt{sp} & 126 & Y (S (K (S (S (K S) (S (S (K S) (S (S (K S) (S (S (K S) K) (K resS))) (K resK))) (K resI))))) (S (K K) spApp)) \\
-\texttt{stepS3} & 207 & S (K (S (K (S (K (S (K Just))))))) (S (K (S (K (S (K rb))))) (S (S (K S) (S (K K) (S (K S) (S (K (S (K App))) App)))) (K App))) \\
-\texttt{stepS2} & 221 & S (K (S (K (S hd)))) (S (K (S (K K))) stepS3) \\
-\texttt{stepS1} & 231 & S (K (S hd)) (S (K K) stepS2) \\
-\texttt{stepS} & 237 & S hd (K stepS1) \\
-\texttt{step} & 569 & S (S (S (S sp (K K)) (K stepS)) (K stepK)) (K stepI) \\
-\texttt{loop1} & 588 & S (K (S (S (K S) (S (K K) (S step Just))))) K \\
-\texttt{whnfF} & 618 & Y (S (K (S (S (K S) (S (K K) hd)))) (S (K K) loop1)) \\
-\bottomrule
-\end{tabular}
-\end{table}
+An equation is lambda-lifted over its binders, tied with $Y$ where it
+recurses, and emitted once as a supercombinator \citep{Hughes1982}.  A
+macro has no term of its own and is rewritten into each use.  The
+difference shows in the output.  Given
+\begin{quote}\ttfamily
+C f x y = f y x\\
+flip f x y :=* f y x
+\end{quote}
+the equation \texttt{flipK1 x y = C K x y} compiles to 11 atoms that
+contain the ten atoms of \texttt{C} intact, while
+\texttt{flipK2 x y = flip K x y} compiles to the five atoms
+\mbox{\texttt{S (K (S K)) K}}, in which nothing of \texttt{flip}
+remains.  Because supercombinators survive compilation as subterms, a
+compiled term can be named back against a table of known terms, and a
+runtime can recognize them (\S\ref{sec:runtime}).
 
-\noindent
-Note that the expansions of \texttt{rb}, \texttt{UQ}, \texttt{sp}, and 
-\texttt{whnfF} begin with the fourteen atoms of $Y$.  Appendix~B of 
-\citet{Davis2027} observes this of \texttt{UQ} and \texttt{whnfF}; the 
-inventory here shows it holds of \texttt{rb} and \texttt{sp} as well, 
-and of nothing else in the table, so it is a property of every 
-recursive equation rather than of two particular terms.  The fixpoint 
-tie is a prefix of the emitted term, and which supercombinators recurse 
-can be read off the object itself.  This is perhaps the one piece of 
-the surface's structure that survives bracket abstraction in a form a 
-reader can observe directly.  It does not run the other way: 
-\texttt{lift} names exact structural matches, so a lifted rendering can 
-name a subterm for a coincidence---the \texttt{hd} in the 
-\texttt{whnfF} row is $\lambda n.\,n\;\texttt{Nothing}$, and reads as 
-\texttt{hd} only because \texttt{Nothing} is \texttt{K}.
+\subsection{Interpreters as declarations}\label{sec:interpreters}
 
-
-\section{The language}\label{sec:language}
-
-The \texttt{whnfF} function of \citet{Davis2027} introduced a number of
-independent operational terms within its full expression, and these
-suggest language features such as its loop, its comparison and dispatch,
-and its atoms (\texttt{suc}, \texttt{zero}, \texttt{nil}, \texttt{just},
-etc.).  These features were composed into larger machine terms, which
-are similar to the supercombinators of \citet{Hughes1982}.
-
-SKIjack's features are written as a set of object terms in the 
-metacircular evaluator; in essence, it is a macro language with a gently 
-typed surface discipline.  They name and highlight the components of
-\texttt{whnfF} and other recurrent supercombinators, augmented with
-affordances to make the language expressive and composable.
-
-A language description of SKIjack is provided in Appendix~\ref{sec:language-description}.
-
-\subsection{Design principles}\label{sec:design-principles}
-
-Since quotation of live terms is not supported, the language relies on 
-the macro-like composition of its object terms rather than runtime 
-evaluation.  A hard line between runtime quotation and compile-time
-quotation is forced by Proposition~3.1 of \citet{Davis2027}, which follows from Theorem~3.2 of \citet{JayGivenWilson2011}:  ``No closed term $Q$ over $\{S,K,I\}$ satisfies $Q\,M \twoheadrightarrow \langle M\rangle$ for every closed $M$.''  Everything on the encoded side of 
-that line is closed under the calculus, including running encoded terms, 
-comparing them, and building cores.  Everything that would turn a live 
-value back into data is unavailable and must be staged via the virtual
-machine.  One design problem is to make that line visible and 
-comfortable.  Another difference from traditional macro languages is 
-that weak $SKI$ reduction is call-by-name: arguments are never forced 
-early, \texttt{K I Ω} is \texttt{I}, and no form needs thunking.
-
-The basic elements of SKIjack are thus:  a macro layer; Scott 
-encoding; recursion through $Y$; interpreters, the unquoter, and 
-equality on encoded terms like paths; the behavioral verification 
-discipline; and the existence of a runtime which can optionally jet the 
-compiled code for more efficient execution.
-
-A SKIjack program consists of a series of declarations and definitions 
-that establish the structure and behavior of the object language 
-terms.  These programs may rely on a prelude to provide essential cores 
-and utilities.  Listing~\ref{lst:ascii} shows a simple example of
-a namespace binding and lookup.  Since the namespace literal compares 
-paths with \texttt{EQ5}, and \texttt{wfN} must be a core in scope, a 
-prelude is required.  With those supplied, the program compiles to the 
-results given in Table~\ref{tab:lookup}.
-
-% SKIjack supplies one grammar with two lexicons (ASCII-only and Unicode), 
-% with a bijective token table checked at import, and the round-trip and 
-% lift laws as regression tests.  Given agent-driven development 
-% workflows, it is pragmatic to maintain both depending on the aesthetic 
-% and practical considerations of the development environment.
-% Listing~\ref{lst:unicode} and Listing~\ref{lst:ascii} show the same 
-% simple example.  These are, by themselves, not a complete program:
-% a namespace literal compares paths with \texttt{EQ5}, and \texttt{wfN} 
-% must be a core in scope, so a prelude is required.  With those supplied,
-% the program compiles to the results given in Table~\ref{tab:lookup}.
-
-% \begin{lstlisting}[label=lst:unicode,
-%                    caption={A simple example of SKIjack code under the
-%                    Unicode lexicon.}]
-% seg  ≡ Nat | Two | Three
-% path ≡ Nil | Cons seg path
-% resolve ≔ ns{/nat/two ↦ <I>, /nat/three ↦ <K>}
-% answer  ≔ wfN resolve ⊢ <∵/nat/three>₁₀
-% \end{lstlisting}
-
-\begin{lstlisting}[label=lst:ascii,
-                   caption={A simple example of SKIjack code.  This
-                            program demonstrates a simple lookup.}]
-seg  === Nat | Two | Three
-path === Nil | Cons seg path
-resolve := ns{/nat/two => <I>, /nat/three => <K>}
-answer  := wfN resolve |- <?^/nat/three>@10
-\end{lstlisting}
-
-\begin{table}[htb]
-\caption{The artifact of Listing~\ref{lst:ascii}.  \texttt{Cons} is the
-same twenty-two atoms as the \texttt{cons} of Table~\ref{tab:atoms}: a
-two-field constructor in second position is one term whatever the type
-it belongs to was called. \texttt{answer} has been lifted against the
-program's dictionary.}\label{tab:lookup}
-\centering\footnotesize
-\begin{tabular}{@{}l r >{\raggedright\arraybackslash\ttfamily}p{3.9in}@{}}
-\toprule
-\textrm{form} & \textrm{atoms} & \textrm{expansion} \\
-\midrule
-\texttt{Nat}     &     4 & S (K K) K \\
-\texttt{Two}     &     2 & K K \\
-\texttt{Three}   &     3 & K (K I) \\
-\texttt{Nil}     &     1 & K \\
-\texttt{Cons}    &    22 & S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K)) \\
-\midrule
-\texttt{resolve} & 5{,}375 & \textrm{omitted for brevity} \\
-\texttt{answer}  & 9{,}007 & wfN resolve (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc K)))))))))) prog \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-At level 1 every constructor application is itself encoded, which contributes significantly to the atom count of expressions.
-The quoted scry expression \texttt{<?\^{}/nat/three>} costs 2{,}485 
-atoms, and \texttt{resolve} 
-costs 5{,}375 because the namespace literal expands to a chain that 
-compares the incoming path against each key with \texttt{EQ5} at 240 
-atoms, once per key, over full encodings of both.  In reduced form, it 
-gives \texttt{RValN K} in 28{,}661 contractions; the sibling declaration 
-that looks up \texttt{/nat/two} instead gives \texttt{RValN I} in
-14{,}502, since the first key it tries is the one that matches.
-SKIjack and its \texttt{whnfF} interpreter are far from
-concise, but the determinism enables reliable reasoning about program behavior and improvements in evaluation strategies.
-
-\subsection{Representation ABI}\label{sec:representation-abi}
-
-A handful of representation choices sit between the compiler and
-everything written in the language.  We call this the representation 
-ABI because it specifies the contract between separately produced 
-compiled artifacts, not because there are bytes or linkers.  A term 
-emitted by this compiler must interoperate with terms built by hand, 
-and with native code that recognizes them; the two would fail to 
-compose if either disagreed about the order of continuations.  In a 
-Scott encoding that order is simultaneously the layout of a datum and 
-the convention for calling it.
-
-A cell \texttt{[a b]} is the Scott 
-pair $\lambda c.\,c\,a\,b$, whose only operation is to hand its 
-components to a selector; the head is \texttt{p K} and the tail
-\texttt{p (K I)}.  Axis addressing follows a binary tree numbering, 
-with axis 1 being the whole, axis $2n$ the head of axis $n$ and $2n+1$ 
-its tail, and an axis compiles to the corresponding chain of 
-projections at one projection per bit.  Axes only validly address
-cells; a term's application tree is code, which by Proposition 3.1
-cannot be inspected by any term \citep[Thm.~3.2]{JayGivenWilson2011}, and so the notation that reaches into 
-data stops at that boundary.
-
-A type declaration is an ordered constructor list, with the order 
-specified in the ABI.  The declaration generates each constructor as 
-$\lambda \,\mathit{fields}.\,\lambda c_1\ldots c_n.\,c_i\,\mathit{fields}$
-as well as the case form to apply a datum to $n$ continuations in 
-declaration order, per the schema of \citet{BohmBerarducci1985} in its 
-Scott rather than Church variant. Booleans are \texttt{K} for yes and 
-\texttt{K I} for no, so a conditional is application to two 
-continuations.  Numerals are Scott numerals and serve as fuel; there is 
-no native integer, and arithmetic is unary.
-
-\subsection{Kernel forms}\label{sec:kernel-forms}
-
-The kernel contains about a dozen forms and is intended to remain fixed.
-Each form has exactly one expansion, given by a fold over the
-syntax tree: a name resolves in the compile-time table to a binder, a
-sibling equation, a constructor or a macro; juxtaposition denotes 
-application; a cell is a pair; an axis pick is a projection chain; a 
-lambda and an equation are bracket abstraction over their binders; a 
-case applies a datum to one continuation per constructor in declaration 
-order; a quotation is a Scott encoding computed at compile time; a 
-macro is expanded at its use site; and the two evaluation forms hand a 
-quotation to an interpreter.  Everything else is composed of these 
-primitives.
-
-Because every rule is a fold, the expander has no semantics of its own: 
-the same source gives the same closed term, atom for atom, 
-deterministically and context-free.  The surface grows in macros and in 
-the library rather than in the compiler.
-
-\subsection{Supercombinators vs.\ macros}\label{sec:supercombinators-vs-macros}
-
-A supercombinator and a macro can look alike in source code but are not
-equivalent.  An equation is lambda-lifted over its binders and over the 
-sibling equations it calls, tied with $Y$ where it recurses, and 
-emitted once as a supercombinator.  A supercombinator is a closed term 
-forming a single node in the graph and shared by every use.  In 
-contrast, a macro has no runtime existence but is expanded into each 
-use site, so it costs nothing to reach and is duplicated per use.  
-
-Listing~\ref{lst:flip} is the same combinator both ways.
-\texttt{flipK1} compiles to 11 atoms and is literally
-\texttt{C} applied to \texttt{K}: the ten-atom supercombinator sits
-intact inside it, and lifting the term against a dictionary that names
-\texttt{C} recovers \texttt{C K}.  \texttt{flipK2} compiles to 5,
-\mbox{\texttt{S (K (S K)) K}}: the macro rewrote \texttt{flip K x y} to
-\texttt{K y x} at the use site before abstraction, so nothing of
-\texttt{flip} survives to be lifted and the term names nothing.  The
-macro is cheaper by six atoms and leaves no structure behind, which is
-the trade.
-Small things (derived combinators, booleans, projections) tend to be 
-macros, while large things (an interpreter, equality on encoded data, 
-the standard library) prefer to be supercombinators.  (Hughes proposed 
-supercombinators as the alternative to compiling into a fixed 
-combinator set, whose expansions blow up in size; here the fixed set is 
-the non-negotiable instruction set, so each lifted definition is 
-abstracted into $\{S,K,I\}$ after lifting.)
-
-\begin{lstlisting}[label=lst:flip,float=h!,
-                   caption={One combinator as a supercombinator and as a
-                   macro, and a use of each.}]
-C f x y = f y x            -- an equation: one closed term
-flip f x y :=* f y x       -- a macro: rewritten at each use
-flipK1 x y = C K x y       -- through the equation
-flipK2 x y = flip K x y    -- through the macro
-\end{lstlisting}
-
-The structural consequence is more important than the cost.  Compilation
-leaves the supercombinators intact and nested inside one another:  in 
-the compiled interpreter of \S\ref{sec:interpreter}, \texttt{sp} is a 
-subterm of \texttt{step}, \texttt{step} of \texttt{whnfF}, \texttt{rb} 
-of \texttt{stepS}, and 40 of the term's 348 distinct nodes are entries 
-of the program's own dictionary.  This makes a supercombinator 
-liftable back to its name, and lets a runtime recognize it
-(\S\ref{sec:runtime}); a large open term offers neither improvement.  
-Macros are hygienic by default, since a capture is invisible in source 
-and shows up only as a body silently reading the wrong binding; a 
-marked capturing form is reserved for the cases that want it.
-
-\subsection{The standard subject}\label{sec:standard-subject}
-
-A language wants a library, and the library wants to
-arrive as data rather than as a compiler built-in.  We call this a
-subject in the tradition of subject-oriented programming.  The
-virtual machine applies a loaded program to one argument, the
-\emph{subject}, which carries the library at fixed axes---the
-primitives and $Y$, pairs and projections, Scott lists and numerals, 
-equality on encoded terms, the unquoter, and the interpreters
-themselves as ordinary supercombinators.  (A subject is not the same as
-an environment: names are resolved in a compile-time table and are gone 
-before anything runs, and no compiled program applies itself to the 
-subject to find its own names.)
-
-% This is the one component of the design that is specified and not
-% built.  Until it exists, a library name is inlined as its expanded term
-% at each use, exactly as the artifact of \citet{Davis2027} writes its
-% encodings out by hand, and a name used twice in one quotation is
-% duplicated rather than shared.  The atom counts reported in this paper
-% are therefore upper bounds in a specific and uninteresting way: a shared
-% subject would lower them without changing a single reduction.
-
-\subsection{The quotation line}\label{sec:quotation-line}
-
-So far, SKIjack is a fairly ordinary supercombinator language.  The
-line that separates it from SASL or SKIM is where a term may be turned
-into data given that quotation is only available at compile time.
-The form \texttt{<t>} emits the Scott encoding of \texttt{t}
-against the enclosing program's object type, computed by the expander;
-inside the brackets a name is a constructor of that type if it is one
-and is otherwise inlined and encoded in place.  There is no
-form---\emph{there can be no form}---that takes an arbitrary live value 
-and yields its code.  Even if the base representation is always $\{S,K,
-I\}$, SKIjack and the \texttt{whnfF} interpreter are not truly 
-homoiconic, as code can never cross back over into data.
-
-SKIjack refuses explicitly and visibly through its modest type system.  
-Equality is offered on encoded data and refused on functions; a 
-namespace key is a value of a declared path type and not an arbitrary 
-term; a quotation's argument is source and not an expression to be 
-evaluated first.  Each of those would require a function to behave as 
-data, so the checker rejects a program that puts one there before the 
-expander is reached (\S\ref{sec:boundary}).
-
-\section{Execution model}\label{sec:execution-model}
-
-A declaration runs at one of two levels:
-\begin{itemize}[nosep]
-  \item  \emph{Level 0}: the compiled term is handed to a reducer as it 
-  stands.  This is ordinary evaluation: weak reduction is call-by-name, 
-  arguments are never forced early, and no form needs thunking.  
-  Nothing blocks and nothing can be observed partway; a term either 
-  reaches weak head normal form or it does not.
-  \item  \emph{Level 1}: a quotation is handed to an interpreter 
-  together with a fuel budget, written \texttt{<t>@n}, or \texttt{I |- 
-  <t>@n} to name an interpreter other than the default.  This compiles 
-  to an application: the interpreter, its parameters, the Scott 
-  numeral, and the quoted program, as the lifted form in
-  \S\ref{sec:language} shows.  Fuel must be explicit because a budget 
-  of $k$ permits $k$ step-attempts, of which the last must be the 
-  no-redex check, so a computation of $s$ contractions needs $s+1$. The 
-  budget cannot be inferred by the compiler, since a term's running 
-  time is its running time and convergence is only semi-decidable.  
-  Elided fuel, written \texttt{@[]}, is therefore a \emph{runtime 
-  policy} rather than a compile-time value: the budget doubles from a 
-  small start until the program produces something other than a timeout 
-  or a configured ceiling is reached, and the ceiling is reported as a 
-  timeout rather than hidden. (The one case a compiler could fill in is 
-  a term it can prove affine, and that case is not interesting enough 
-  to special-case.)
-\end{itemize}
-The levels differ in what is observable.  At level 1, a program's steps
-are counted, its divergence is bounded, its errors are values, and its
-scry operation can block.  These are available because the
-interpreter is itself an ordinary term the program may name.
-
-This is a tower in the sense of \citet{Smith1984}, with one structural
-difference.  In a reflective tower the
-levels are crossed at run time: a procedure reifies the environment and
-continuation it is running under, acts on them as data, and reflects the
-result back.  Over $SKI$ the upward crossing is unavailable, since
-Proposition~3.1 denies any closed term that reifies every live term, so
-the tower here is declared rather than climbed.  There are exactly two
-levels, the boundary between them is fixed before the program runs, and
-what a reflective language settles as a design decision this calculus
-settles as a theorem.
-Such \mbox{virtualization} is not cheap, in any case:
-\citet{Davis2027} measured the base interpreter at 340 host 
-contractions for a single object step.
-
-\section{Interpreters as declarations}\label{sec:interpreters}
-
-The central move of \citet{Davis2027} was to author the semantics of a 
-new symbol at one site of an interpreter. We performed that move by 
-hand, in a definitional layer with no surface language above it. With 
-SKIjack, this operation becomes simply a declaration. Before extending 
-the interpreter, though, we reproduce it: Listing~\ref{lst:whnfF} 
-defines \texttt{whnfF} in SKIjack and it compiles atom for atom to the 
-term printed in Appendix~B of \citet{Davis2027}.
+Listing~\ref{lst:whnfF} is the self-interpreter in SKIjack.  Its
+structure is that of any interpreter over a type of applicative terms:
+a spine walker \texttt{sp} that unwinds an application into a head and
+a list of arguments, one step equation per head symbol, a rebuilder
+\texttt{rb} that reapplies a result to the arguments left over, and a
+loop that spends fuel.
 
 \begin{lstlisting}[float=htb,
                    label=lst:whnfF,
-                   caption={The \texttt{whnfF} function defined in 
-                   SKIjack.  Pleasingly, this program produces the 
-                   identical $SKI$ artifact as Appendix B of
-                   \citet{Davis2027} despite SKIjack not existing at 
-                   the time of composition.}]
+                   caption={The self-interpreter \texttt{whnfF} in
+                   SKIjack.  It compiles to 618 atoms.}]
 term === S | K | I | App term term
 maybe === Nothing | Just term
 whnfF := {
@@ -885,24 +376,17 @@ stepS1 x r = r Nothing (stepS2 x)
 stepS args = args Nothing stepS1
 \end{lstlisting}
 
-A type declaration names an object language, and from it the compiler
-generates what an interpreter over that language needs: the
-constructors and the case form, the spine walker that decomposes an
-application into a head and an argument list, the rebuilder that puts
-one back together, a default step equation for each leaf of the object 
-type, and the fuel loop, whose shape is read off the outcome and result types. The timeout constructor is the last terminal of the result type,
-which for \texttt{maybe} is \texttt{Nothing}.
+Most of that listing is determined by the type declarations.  The
+compiler therefore generates it: given an object type and the types of
+an interpreter's outcome and result, it produces the spine walker, the
+rebuilder, a default step equation for each leaf of the object type,
+and the fuel loop, as source text, and the author writes only the
+equations that differ from the defaults.  Listing~\ref{lst:t3} is a
+complete program that declares a five-constructor object language and
+two interpreters for it, one that turns the new leaf \texttt{Err} into
+an error outcome and one that diverges on it.
 
-The original paper's observability pair here reduces to two interpreters
-over a five-constructor object language, differing at the single
-equation that handles the new leaf.  The whole program is seven lines
-(Listing~\ref{lst:t3}).
-The first absorbs the new symbol into an error outcome; the
-second diverges on it.  They compile to 768 and 771 atoms, again
-matching the artifacts of \citet{Davis2027} atom for atom, and they
-reproduce that paper's observability table.
-
-\begin{lstlisting}[label=lst:t3,float=tb,
+\begin{lstlisting}[label=lst:t3,float=htb,
                    caption={Two interpreters over a five-constructor
                    object language, differing in one equation.}]
 term5   === S | K | I | App term5 term5 | Err
@@ -915,386 +399,537 @@ wf5Abs := { stepErr acc = Errd }
 wf5Omg := { stepErr acc = omega }
 \end{lstlisting}
 
-The edit is surgical:  the two cores differ in one equation, and the 
-compiled terms differ only by what the equation costs: \texttt{stepErr} 
-is 4 atoms in the first core and 7 in the second.  The difference
-propagates outward unchanged---\texttt{step} is 684 against 687 and
-\texttt{loop1} 736 against 739---and nothing else in either
-interpreter moves.  All the rest, some seven hundred atoms of spine
-walker, rebuilder, four default step equations and fuel loop, is
-generated from the three type declarations above them, and generated
-identically for both.  For $SKI$ constructions of this shape the
-compiler is on par with hand construction, at no cost in term size.
-
-\section{The namespace}\label{sec:namespace}
-
-The artifact of \citet{Davis2027} accepts any term as a ``scry path'',
-or fixed address to value mapping.  The language does not inherit that
-permissiveness, instead restricting valid scry paths to the
-\texttt{path} type, a list of tagged segments,
-\texttt{path === Nil | Cons seg path}. %, and refusing on anything else.  
-% This is not merely fastidiousness:  paths are compared, and comparison 
-% is only available on encoded data.  An arbitrary term as a key could be 
-% a function in a position that requires a datum, which is forbidden 
-% (\S\ref{sec:boundary}).
-
-The resolver is a parameter of the interpreter core rather than a term
-closed over inside it.  This makes a namespace a namespace: the
-core is written once, and supplying a different resolver does not
-recompile it.  A namespace literal \texttt{ns\{\}} is sugar for 
-building one.  It expands to a chain that compares the incoming path 
-against each key with \texttt{EQ5} over the encodings, answering with 
-the oracle's found-constructor at the first match and its 
-not-yet-constructor when nothing matches, and the chain is an ordinary 
-closed term like any other.  Listing~\ref{lst:ascii} and
-Table~\ref{tab:lookup} show that arrangement as compiled and run.
-
-The namespace handles a negative answer (following \citet{Davis2027}) by providing a not-yet-constructor when no match is found.
-% How the namespace handles a negative answer is
-% \citet{Davis2027}'s, and we restate it here because what is new in this
-% paper sits on top of it: that the resolver is a core parameter rather
-% than a term closed over inside the interpreter, and that a namespace
-% literal compiles to one.
-The interpreter's outcome and 
-result types each carry an extra constructor that holds the path that 
-blocked, and the driver, meeting one, records the fact and re-runs the 
-program from the top under a resolver that now knows it.  While 
-re-running looks wasteful, it guarantees soundness.  
-Because the namespace is append-only, a fact once learned is never 
-withdrawn, so a later run can only get at least as far as an earlier 
-one; the blocked run is not resumed in the middle, where the 
-intermediate state would have to be trusted, but discarded and replayed 
-against more knowledge.  We thus require the namespace to be fixed and
-referentially transparent; if a fact can change, replay proves 
-nothing.  Furthermore, fuel is not neutral across a resumption, as a
-replayed run spends its budget again from the beginning. The fuel a
-program needs is a function of how many times it blocked, and thus a 
-budget that sufficed on the first attempt may not suffice on the third.
-(One countenances optimizing this with a more sophisticated 
-data structure.)
-
-\subsection{A character table}\label{sec:chars}
-
-As a small useful namespace that is more than a toy, we present a 
-character table: the stage of a parser that maps a source character to 
-the term it denotes.  It is worth separating because it is the one part 
-of parsing that is a lookup rather than a decomposition, and thus the
-part that a calculus which cannot take terms apart can still carry 
-out.  It
-declares the segment type and the facts; we employ the \texttt{wfN}
-interpreter of \S\ref{sec:interpreters} unchanged.
-Listing~\ref{lst:chars} gives the code.
-The three-fact literal comes to 8{,}707 atoms.  The returns of the four
-programs are given in Table~\ref{tab:chars}.
-
-\begin{lstlisting}[label=lst:chars,float=b,
-                   caption={A character table as a namespace, and four
-                   programs that read from it.}]
-seg === Src | Ess | Kay | Eye
-
-chars := ns{/src/ess => <S>, /src/kay => <K>, /src/eye => <I>}
-
-one   := wfN chars |- <?^/src/ess>@10
-apply := wfN chars |- <?^/src/eye ?^/src/ess>@20
-disc  := wfN chars |- <?^/src/kay ?^/src/ess ?^/src/eye>@40
-held  := wfN chars |- <?^/src/ess ?^/src/kay ?^/src/eye>@50
-\end{lstlisting}
-
-\begin{table}[tb]
-\caption{Reading from the character table of
-Listing~\ref{lst:chars}.}\label{tab:chars}
-\centering\small
-\begin{tabular}{@{}lrlr@{}}
-\toprule
-program & atoms & outcome & contractions \\
-\midrule
-\texttt{one}   & 12{,}580 & \texttt{RValN S} & 16{,}150 \\
-\texttt{apply} & 15{,}374 & \texttt{RValN S} & 62{,}199 \\
-\texttt{disc}  & 18{,}203 & \texttt{RValN S} & 47{,}257 \\
-\texttt{held}  & 18{,}283 & \texttt{RValN S (Scry \ldots) (Scry \ldots)} & 16{,}739 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-In \texttt{disc} three lookups are written and two are performed:
-\texttt{K\,S\,I} keeps its first argument, so \texttt{/src/eye} is
-discarded by object-level reduction and never read.  In \texttt{held}
-three are written and one is performed: \texttt{S} with two arguments
-is already in weak head normal form, so the interpreter stops with the
-two unread lookups still sitting in the returned term as
-\texttt{Scry} nodes.  A scry is thus not an effect that happens when
-the program mentions it, but a redex like any other, performed only
-where the reduction order demands a value.  The call-by-name
-discipline of \S\ref{sec:language} here reaches the namespace as
-the same phenomenon as the \texttt{K\,I\,Err} row of
-\citet{Davis2027}: a symbol present but discarded costs nothing.
-
-A lookup is linear in the position of the fact within the namespace 
-literal, because the literal expands to a chain of \texttt{EQ5} 
-comparisons tried in order.  Reading the first, second and third fact 
-of \texttt{chars} takes 16{,}150, 30{,}469 and 45{,}710 contractions, 
-about fifteen thousand per probe; the small variation between probes 
-is due to the differing size of the segment constructors' own 
-encodings.  A namespace literal is therefore an association list with
-cheap declaration and expensive lookup.
-
-The table supplies resolution, from a name to the term it denotes.  
-Tokenization as the other half requires the source to be a datum on 
-which the program can case rather than a path it can only match; that 
-standard subject (\S\ref{sec:language}) is unbuilt at this stage.
-
-\section{Boundary soundness}\label{sec:boundary}
-
-Proposition 3.1 makes a statement about terms rather than programs.  
-A language owes its users a statement about programs; to wit, a program 
-may not ask the calculus for reification of code as data, and the
-surface has positions where such a request could be written.  Four of 
-them are checked by the data rule:
-\begin{enumerate}[nosep]
-  \item  An operand of equality.
-  \item  The argument of a quotation.
-  \item  A key of a namespace literal.
-  \item  A scry path.
-\end{enumerate}
-Equality here is \texttt{EQ}, the glyph name for equality on encoded
-data.  It is an identifier rather
-than an operator: the checker recognizes the name and guards its
-operands as the first of the positions above, but the program supplies
-the term, as
-Listing~\ref{lst:ascii}'s prelude does with \texttt{EQ5}.  A
-declaration may shadow it like any other name.
-A quotation's body is checked by the two symbol tables instead, and a
-case scrutinee and an axis pick are datum positions guarded by their own
-rules, so the list above is the reach of one check rather than an
-exhaustive census of the surface.
-
-The check establishes one directional half of what a programmer might
-want.  At each of those positions it refuses every occupant it can
-\emph{prove} to be a function: a lambda, a bare combinator, a macro, an
-equation with binders, a core, a namespace literal, an under-applied
-constructor.  It does not establish that an accepted occupant is a
-datum.  With binders untyped, a bound variable's kind is unknown, so
-\texttt{f x = EQ x <K>} with \texttt{g := f I} is accepted although
-\texttt{I} is a function; the second stage should catch it.
-We therefore write, ``no accepted program contains a
-provable function in a data position'', rather than ``every data 
-position holds a datum'', and the two are separated by the binders.
-
-The check is a pass over the syntax tree that runs before expansion and
-can only reject, rewriting nothing.  So for every program the checker
-accepts, the emitted term is the same whether the check ran or not, and
-the laws of \S\ref{sec:impl} are unaffected by the presence of a type
-discipline.  Note that this is erasure of the \emph{checker} and not of
-the type discipline: declarations are not erased, since they drive
-generation and fix continuation order.
-
-The implementation enforces and tests this property on every program in 
-its corpus, rather than as a theorem; the formalization of the fragment 
-is the obvious next piece of work.  The type discipline itself stops at 
-this stage.  A second stage, such as Hindley--Milner over the declared 
-sum types so that \texttt{Suc K} is an error rather than a term, is 
-contemplated but unbuilt, and declarations already carry the field 
-types it would need.
-
-\section{Implementation and evaluation}\label{sec:impl}
-
-An initial compiler is provided as a Python package, \texttt{skijack}.  
-Its front end consists of a lexer over a token table and a parser; its 
-middle is the checker of \S\ref{sec:boundary} and the generator of 
-\S\ref{sec:interpreters}; its back end is macro expansion to a 
-fixpoint, name resolution, lambda-lifting and bracket abstraction, each 
-a total function on the tree.
-
-Four laws are executable tests.
-Rendering is
-canonical, so $\mathit{expand} \circ \mathit{render} = \mathit{lower}$;
-lifting a term against the dictionary names exact structural matches, 
-so $\mathit{lower} \circ \mathit{lift} = \mathit{id}$;
-checking can reject but never rewrite, so expansion is the same whether
-it is on or off; and wherever the suite reads a value out of a compiled 
-term it does so behaviourally, applying the term to fresh markers and
-observing which one comes back rather than inspecting combinator syntax.
-SKIjack maintains this lattermost stance as a discipline rather than a 
-property of the dictionary: the dictionary's own tests are over hashes, 
-tie-breaks and $\mathit{lower} \circ \mathit{lift}$; probing lives 
-where values are read.
-
-Six programs compile by design term-identically to artifacts
-which \citet{Davis2027} built by hand (Table~\ref{tab:programs}).
-(A reader may reasonably object that this is circular, since forms
-generated by the compiler were designed to reproduce those terms.
-The interpreter can be written out longhand, as twenty ordinary
-equations, and compiled with generation switched off; it then yields the
-same 618 atoms.  That establishes two things.  The generator emits
-surface syntax and adds no semantics beyond the kernel fold, since the
-generated and the written source compile to one term; and this
-compiler's bracket abstraction agrees atom for atom, and term for
-term, with the reference host's bracket abstraction over the same 
-equations.  It does not establish independence from the abstraction 
-algorithm shared by both implementations, nor from the equations 
-of \citet{Davis2027} themselves.  The longhand 
-source is in fact the generator's own rendered output, kept as user 
-source, isolating the semantics of the comparison rather than its 
-provenance.)
-
-\begin{table}[tb]
-\centering
-\caption{Programs and their atom counts.}\label{tab:programs}
-\begin{center}\small
-\begin{tabular}{@{}lrl@{}}
-\toprule
-program & atoms & \\
-\midrule
-\texttt{whnfF}  &     618 & base interpreter; runs \texttt{<I K>} in T0's 340 contractions \\
-\texttt{wf5Abs} &     768 & five-constructor interpreter, absorbing equation \\
-\texttt{wf5Omg} &     771 & the same, diverging equation \\
-\texttt{wfQ}    &     950 & blocking interpreter, oracle as a parameter \\
-\texttt{wfN}    & 1{,}066 & the same over a typed path namespace \\
-\texttt{EQ5}    &     240 & structural equality on encoded terms \\
-\bottomrule
-\end{tabular}
-\end{center}
-\end{table}
-
-No performance claim is made.  The reference host is an oracle and
-not an implementation with jets: it reduces by substitution, counts every
-contraction, and is slow on purpose, because its counts are the claims.
-What a runtime would do with these terms is \S\ref{sec:runtime} and, in
-earnest, an ongoing line of research.
-
-\section{The virtual machine}\label{sec:runtime}
-
-The reference reducer is an oracle, but the language intends to be
-used and thus wants an implementation.  Unusually, what that 
-implementation must be is fixed by a theorem rather than
-\emph{de gustibus}.  The calculus cannot perform two operations for itself: quoting a live 
-term and recognizing one's structure. The first thus belongs to the 
-compiler, which has the syntax tree and quotes at compile time, and the 
-second belongs to the virtual machine, which holds the term on its tape 
-and may factorise it freely \citep{JayGivenWilson2011}.  %Matching a 
-% compiled subterm against a table of known terms and running native code 
-% for it (a jet) is accordingly not an optimization of something the 
-% language has, but the only place the operation exists.
-
-The recognition of a fixed set of combinators for native execution
-follows Turner's extended combinator set and SKIM's microcode
-\citep{Turner1979,ClarkeEtAl1980,StoyeClarkeNorman1984}, and a graph
-reducer with sharing is of the same vintage.  The theorem enforces
-one hard restriction: a jet may never quote on behalf of a running 
-term, because the language guarantees to its users that nothing can.
-
-Two properties of the runtime cut against convenience.  Jets change 
-contraction counts, so a jetted run is incommensurable with the counts 
-of \citet{Davis2027}.  And a reducer that updates a redex in place 
-shares work the reference reducer repeats, which lowers those counts 
-even with no jets installed; the paper's numbers are the reference's 
-substitution semantics, and an implementation that wishes to reproduce 
-them must decline to share. Results must be unaffected either way and 
-have been verified identical in the experiments.  %A runtime is being built on these
-%terms.
-
-\section{Limitations}\label{sec:limits}
-
-SKIjack has evaluation of encoded terms, including terms built at
-run time.  However, even with \texttt{eval}, it lacks
-\emph{reification} of a live value, for reasons discussed in
-\S\ref{sec:design-principles}.
-The line is visible in the compiler, and it does not fall where a
-reader coming from a homoiconic language may expect.  Writing an 
-encoding down or naming it is ordinary.  Given the definition
-\texttt{k2 = K K}, the program \texttt{whnfF |- <k2>@10} compiles
-without complaint, at 741 atoms; so does \texttt{whnfF |- <I K>@10}, at
-739.  In both cases the compiler knows before anything runs which term 
-the quotation contains, and emits its encoding.
-
-However, the same quotation over a parameter does not compile:
-\begin{quote}
-\ttfamily f x = <x>
-\end{quote}
 \noindent
-Stage A refuses, reporting that \texttt{x} ``names neither table: it
-is not a constructor of the object type \texttt{term} and not a level-0
-name''.  Had \texttt{f} been applied to \texttt{k2}, the datum
-the program requests is the same that \texttt{<k2>} already
-emits; the compiler can and does write that encoding two lines
-earlier.  What differs is \emph{when} the term is known.  A \mbox{level-0}
-name is resolved before anything runs, so quoting it is a compile-time
-lookup; a parameter is bound while something runs, and recovering a
-term from the value it has been given is the operation the calculus
-simply does not possess.
+The two compile to 768 and 771 atoms.  They differ by the three atoms
+that separate the two bodies of \texttt{stepErr}, and in nothing else.
+Generation adds no semantics of its own: the generated source is
+ordinary SKIjack, and the interpreter of Listing~\ref{lst:whnfF}
+written out in full compiles to the same 618 atoms as the three-line
+core with generation on.
 
-In this sense, \emph{reify} is the missing operation.  Evaluation is 
-available and needs no special support: an interpreter is an ordinary 
-term, and applying it to a datum is an ordinary application.  
-Reification would have to run the other way, from a live value
-to a datum describing it, and Proposition~3.1 denies any closed term
-that does so for every argument.  SKIjack does not \emph{forbid}
-reification so much as decline to feign it: quotation is a
-compile-time construct, the checker of \S\ref{sec:boundary} refuses the
-occupants it can prove to be functions, and what remains is a language
-in which the staging line is visible in the syntax rather than
-discovered at run time.
+\subsection{Quotation and levels}\label{sec:quotation-line}
 
-The language is not self-hosting, which capability is not currently a 
-design criterion for SKIjack.  This would be a smaller undertaking than 
-it may sound---the expander's input is a syntax tree, which is 
-Scott-encodable like any other datum, so the expander is separable from 
-the parser and text handling could stay where it is.  What is foregone 
-by declining is the Futamura projections
-\citep{Futamura1971,JonesGomardSestoft1993} inside the calculus: an 
-expander that is a term could be run under an interpreter and 
-specialized, and the tower would gain a level with new content rather 
-than another copy of the same interpreter.  Nothing else here
-depends on it, and the compiler is metalevel by theorem in any case
-(\S\ref{sec:boundary}), so self-hosting would relocate quotation rather
-than remove it.
+A definition runs at one of two levels.  At level 0 its compiled term
+is given to a reducer as it stands.  At level 1 it is written
+\begin{quote}\ttfamily
+answer := whnfF |- <S K K K>@10
+\end{quote}
+and compiles to the application of the named interpreter to the Scott
+numeral 10 and the encoding $\langle S\,K\,K\,K\rangle$.  The
+interpreter is an ordinary term, so at level 1 the number of steps a
+program takes, its failure to terminate within a budget, and its errors
+are values the surrounding program can inspect.  A budget of $k$
+permits $k$ attempts at a step, of which the last must find no redex,
+so a computation of $s$ steps needs fuel $s+1$.  Fuel written
+\texttt{@[]} is supplied by the driver instead, which starts at 8 and
+doubles until the run returns something other than a timeout or the
+budget reaches 4{,}096; at that cap the timeout is returned as the
+result.
 
-The language'stype discipline stops at the stage described in
-\S\ref{sec:boundary}.  The standard subject of \S\ref{sec:language} is
-specified but unbuilt at time of submission, so library names are inlined and level-1 programs
-do not share a quoted library.  Qualified names parse and do not yet
-resolve.
-The capturing macro form \texttt{:=!} parses and is refused by the
-expander; only the hygienic form is implemented.
+The quotation \texttt{<t>} is expanded by the compiler.  Inside the
+brackets a name is a constructor of the object type if it is one, and
+otherwise it must be a top-level name, whose compiled term is encoded
+in place.  A parameter cannot be quoted: \texttt{f x = <x>} is refused,
+because the term \texttt{x} will stand for is not known when the
+compiler runs.
 
-While the language is Turing-complete, certain functions are 
-transferred to the virtual machine host, such as scaffolding the 
-initial evaluation, preserving the state and memory arena, and 
-providing the supercombinator jet acceleration table.
+This is the usual arrangement of a staged language, in which code
+values are built by quotation at an earlier stage and run at a later
+one \citep{TahaSheard2000,SheardPeytonJones2002}, and we claim nothing
+new for it.  Two things are specific to the setting.  First, the target
+has no primitive notion of code, so a quotation is Scott data, and the
+operation that runs it is not a primitive but the term \texttt{whnfF},
+or any other interpreter the program declares.  Second, a known
+limitation of the calculus bears on the design, and it is worth stating
+exactly how far.
+
+\paragraph{What is impossible, and what is chosen.}  No closed term $Q$
+over $\{S,K,I\}$ satisfies $Q\,M \twoheadrightarrow \langle M\rangle$
+for every closed $M$ \citep[Thm.~3.2]{JayGivenWilson2011}.  The reason
+is elementary and well known: a definable function sends convertible
+terms to convertible terms, and $\langle\cdot\rangle$ does not; it is
+the reason \texttt{quote} is a special form in Lisp.  That fact rules
+out one design, a runtime operation that returns the syntax of an
+arbitrary value.  It does not determine the rest.  SKIjack quotes only
+terms named before the program runs, has two levels, and does not carry
+a syntactic representation alongside each value.  These are choices,
+made to keep the compiled terms small and the compilation predictable.
+Other designs are consistent with the fact: a language could pair every
+value with its code, or reify values of restricted types.  Indeed a
+term that maps each value of a type to the code of a behaviourally
+equal canonical term exists at data types and at some function types,
+and provably fails to exist at others \citep{Davis2027Staging}.  We
+withdraw the stronger wording of the submitted version, which presented
+the design as forced.
+
+\subsection{Namespaces}\label{sec:namespace}
+
+An interpreter may take a \emph{resolver} as a parameter: a term from
+paths to answers.  The object language then has a leaf for a lookup,
+written \texttt{?\^{}/a/b} in a quotation, and the interpreter's step
+equation for that leaf asks the resolver.  A path is a list of
+constructors of a declared segment type, and a namespace literal
+\begin{quote}\ttfamily
+resolve := ns\{/nat/two => <I>, /nat/three => <K>\}
+\end{quote}
+compiles to a resolver that compares the incoming path with each key in
+turn, by a structural equality on encodings that is itself a SKIjack
+program of 240 atoms.  A namespace literal is therefore an association
+list: lookup is linear in the position of the key, and costs about
+fifteen thousand contractions per key tried.  A lookup is performed
+only if the interpreted program's reduction reaches it; one that is
+discarded by $K$ is never made.  When the resolver has no answer the
+interpreter returns the path it blocked on, and a driver may extend the
+namespace and run the program again from the start.
+
+\subsection{Static checks}\label{sec:boundary}
+
+Two checkers run before code is emitted.  Both only reject: for every
+program they accept, the emitted terms are the same with the checkers
+on or off, and this is tested on every program of the corpus.
+
+\emph{Stage A} is a pass over the syntax tree.  It checks constructor
+arity where an application denotes data, the completeness and order of
+case branches, the interface an interpreter core must present, and
+scope.  It also refuses, as an operand of the equality on encodings,
+the argument of a quotation, a namespace key or a scry path, any
+expression that is a function by its form: a lambda, a macro, a core, a
+namespace literal, or a combinator, equation or constructor applied to
+fewer arguments than it takes.
+
+\emph{Stage B} is Hindley--Milner inference over the declared sum types
+and function types, with one departure.  Every declared type is
+Scott-encoded, so a datum may legitimately be applied to its
+continuations; unification is therefore oriented, and accepts a datum
+where a function is expected but not a function where a datum is
+expected.  Without the orientation \texttt{Suc K} would be accepted,
+since \texttt{Zero} compiles to \texttt{K}.  Stage B also carries
+Stage A's restriction on the operands of equality through binders, so
+that \texttt{f x = EQ x Yes} with \texttt{g := f K} is refused.
+
+We make no soundness claim for either stage.  They are specified by
+the list of programs they refuse, each refusal pinned by a test, and
+by the requirement that every program of the corpus passes them
+unchanged.  The submitted version called this property ``boundary
+soundness''; a reviewer correctly described Stage A as a syntactic
+check, and we now describe it as one.
+
+\section{Compilation}\label{sec:compilation}
+
+This section specifies the compilation of SKIjack-0, the subset in
+which the front end is written, precisely enough to be implemented from
+the text.  The second Python implementation of \S\ref{sec:evaluation}
+was written from the note this section condenses.
+
+\paragraph{The subset.}  SKIjack-0 has type declarations, equations and
+definitions; its expressions are names, application, parentheses, cells
+of two or more items, axis picks, cases that name each constructor of
+one type exactly once, and lambdas.  It has no cores, macros,
+quotations, scries or namespace literals, and so it is a level-0
+language: an untyped functional language with algebraic data and
+general recursion.
+
+\paragraph{Rules.}  Compilation produces a set of \emph{rules}, a rule
+being a list of formal parameters and a body, and then a closed term
+for each rule.  Seven rules are supplied as a prelude and may be
+overridden by the program: \texttt{pair x y c = c x y},
+\texttt{hd p = p K}, \texttt{tl p = p (K I)}, \texttt{nil n c = n},
+\texttt{cons h t n c = c h t}, \texttt{zero z s = z} and
+\texttt{suc n z s = s n}.  The constructor at index $i$ of a type with
+$n$ constructors, with $k$ fields, is the rule with formals
+$f_0 \ldots f_{k-1}\,c_0 \ldots c_{n-1}$ and body
+$c_i\,f_0 \ldots f_{k-1}$.
+
+\paragraph{Desugaring.}  A cell \texttt{[e1 e2 ... en]} is
+\texttt{pair e1 (pair e2 (... en))}.  A pick \texttt{n@e} applies
+\texttt{hd} for each 0 bit and \texttt{tl} for each 1 bit of \texttt{n}
+below its leading 1, most significant first, so \texttt{10@e} is
+\texttt{hd (tl (hd e))}.  A case is its scrutinee applied to one
+continuation per constructor in declaration order, a branch with
+binders $b_1 \ldots b_k$ being the lambda
+$\lambda b_1 \ldots \lambda b_k.\,\mathit{body}$.
+
+\paragraph{Lambda lifting.}  A body is generated in a \emph{scope}, the
+list of binders in order.  A name in scope is a variable; $S$, $K$ and
+$I$ are the combinators; any other name refers to its rule.  A chain of
+lambdas $\lambda p_1 \ldots \lambda p_m.\,\mathit{body}$ becomes a new
+rule whose formals are the variables of the scope that occur free in
+the body, in scope order, followed by $p_1 \ldots p_m$; the lambda is
+replaced by that rule applied to the captured variables.
+
+\paragraph{Recursion.}  An equation depends on the equations it names.
+The equations are partitioned into maximal groups whose members reach
+one another.  An equation alone in its group that does not name itself
+is a rule over its binders.  One that does is $Y\,\mathit{gen}$, where
+$\mathit{gen}$ takes a fresh variable for the equation itself and then
+its binders, and $Y$ is the term
+$S\,(K\,(S\,I\,I))\,(S\,(S\,(K\,S)\,K)\,(K\,(S\,I\,I)))$.  A group of
+$n > 1$ equations shares one fixed point: with
+$\mathit{tuple}\;x_0 \ldots x_{n-1}\;c = c\;x_0 \ldots x_{n-1}$ and
+$\mathit{sel}_j\;t = t\;(\lambda x_0 \ldots x_{n-1}.\,x_j)$, each member
+$j$ has a rule $\mathit{code}_j$ that takes a fresh variable $g$ and
+then its binders, with every member $m$ named in its body as
+$\mathit{sel}_m\,g$; the group is
+$Y\,(\lambda t.\,\mathit{tuple}\,(\mathit{code}_0\,t) \ldots
+(\mathit{code}_{n-1}\,t))$ and member $j$ is $\mathit{sel}_j$ of it.
+
+\paragraph{Abstraction.}  The term of a rule is its body, with each
+reference replaced by the term of the rule referred to, abstracted over
+its formals from the last to the first by
+\begin{align*}
+[x]\,x &= I, &
+[x]\,E &= K\,E \quad (x \notin E), \\
+[x]\,(E\,x) &= E \quad (x \notin E), &
+[x]\,(E\,F) &= S\,([x]E)\,([x]F),
+\end{align*}
+tried in that order.  This is the abstraction of \citet{Turner1979b}
+restricted to $S$, $K$ and $I$ with the $\eta$ rule.  It is not
+optimized, and the size of its output can grow quadratically in the
+number of binders \citep{JoyRaywardSmithBurton1985}; SKIjack accepts
+that cost in exchange for an output determined by these four lines.
+
+Each of these steps is a function of the syntax tree alone.  The same
+source therefore gives the same closed terms, atom for atom, in any
+implementation that follows the text, and this is what makes an
+equality check between implementations meaningful.
+
+\section{The self-hosted front end}\label{sec:selfhost}
+
+\subsection{front0}
+
+The front end \texttt{front0} is a SKIjack-0 program of 408 lines.  It
+declares 86 types (characters, tokens, syntax trees, rules,
+terms and the tables that hold them) and defines 492 names, of which
+one, \texttt{front}, is the compiler.  Compiled by the reference
+compiler, \texttt{front} is a closed term of 128{,}793 atoms, which the
+reference compiler builds with 35{,}565 distinct nodes.
+
+\paragraph{Input and output.}  \texttt{front} takes a program as a
+Scott list of characters, each character a datum
+\texttt{Code b6 ... b0} of seven bits.  It reduces to \texttt{ROk} of a
+list that holds, for each name of the program in declaration order and
+then for each prelude name the program does not declare, the name and
+its compiled term as a datum of the type
+\texttt{S | K | I | App term term}; or to \texttt{RErr} if the program
+is ill-formed or outside the subset.  The compiler's output is thus an
+encoding, $\langle M\rangle$ for each compiled $M$, and the direction
+from that encoding to a running term is the one the calculus provides:
+\texttt{UQ}, or a host that reads the datum.
+
+\paragraph{Inside.}  The term performs every stage of
+\S\ref{sec:compilation}.  It lexes the characters into tokens; interns
+each identifier as a binary number, so that its tables of rules, scopes
+and finished terms are tries keyed by bits; parses in two passes, the
+first collecting type declarations so that a case branch knows how many
+binders its constructor takes; desugars; lifts lambdas; finds the
+recursion groups; and abstracts.  There is no primitive it could call
+for any of this: a comparison of two names is a walk down two Scott
+lists of seven-bit characters, and a table lookup is a walk down a
+trie.
+
+\paragraph{Running it.}  A host program builds the input list from the
+source file, applies \texttt{front} to it, reduces, and reads the
+result by applying it to marker atoms and observing which come back.
+It then computes the structural hash of each term in the output list.
+The reduction is done by Avon \citep{Avon}, a C runtime for $SKI$, in
+its graph-reduction mode with update in place and with no jets
+(\S\ref{sec:runtime}).  A reducer without sharing is not practical
+here, since the front end consults each of its tables many times.
+
+\subsection{The fixed point}\label{sec:fixedpoint}
+
+Let $E$ be the reference compiler, a Python program, and $P$ the source
+text of \texttt{front0}.  Write $E(P)$ for the table from the 492 names
+of $P$ to their compiled terms, and $F = E(P)(\texttt{front})$.  The
+check is:
+\begin{quote}
+$F\,\ulcorner P\urcorner$ reduces to \texttt{ROk} of a list whose
+entries, decoded, are a table $T$ with the same names as $E(P)$ and
+$\mathit{hash}(T(x)) = \mathit{hash}(E(P)(x))$ for every name $x$.
+\end{quote}
+Here $\ulcorner P\urcorner$ is the list of the characters of $P$.  The
+check passes.  The reduction takes 307{,}654{,}424 contractions and,
+with the Python-side compilation of $F$, under fifteen seconds on a
+laptop.\footnote{Avon 0.1.0 at commit \texttt{6720ec6}, SKIjack 0.2.6
+at commit \texttt{ab14074}, on an Apple M4 Max.  The contraction count
+is Avon's own in its sharing mode and is not a count on the reference
+reducer.}
+
+Since $T(\texttt{front})$ equals $F$, compiling $P$ with the output of
+the first compilation gives $T$ again: one step reaches the fixed
+point.  Given the term $F$ and a reducer for $SKI$, the compiled front
+end can be regenerated from its source with no Python in the loop.
+
+\subsection{front1}\label{sec:front1}
+
+A second front end, \texttt{front1}, extends \texttt{front0} to the
+full language.  It is 1{,}660 lines, declares 186 types and defines
+1{,}547 names, and its compiler is a closed term of 4{,}238{,}346
+atoms.  It is still a SKIjack-0 program.  It compiles cores, macros and signatures; generates interpreters from
+type declarations as \S\ref{sec:interpreters} describes; compiles
+quotations, level-1 runs, scries, paths and namespace literals; and
+runs both Stage~A and Stage~B before emitting, returning the class of
+the first refusal for a program it rejects.  The type inference of
+Stage~B, over a store of type nodes keyed by number, is thus also a
+closed $SKI$ term.
+
+\texttt{front1} passes the same check as \texttt{front0}: applied to
+its own source, the term the reference compiler gives it returns the
+term of each of its 1{,}547 names, equal by hash to the reference
+compiler's, in 412{,}283{,}771 contractions and 43 seconds.
+
+\section{Evaluation}\label{sec:evaluation}
+
+All of the checks below are scripts or tests in the repository, and
+Table~\ref{tab:checks} lists them.  We ran each for this paper at the
+commits given in \S\ref{sec:fixedpoint}.
+
+\begin{table}[htb]
+\centering
+\caption{The agreement checks.  ``Expander'' is the reference compiler;
+``spec0'' is the second Python implementation.  A random program is
+generated from a seeded grammar of the stated language.}\label{tab:checks}
+\small
+\begin{tabular}{@{}p{1.25in}p{2.2in}p{1.25in}@{}}
+\toprule
+implementations & programs & result \\
+\midrule
+front0, expander, spec0 & the source of front0 (492 names) & equal, by hash \\
+spec0, expander & 1{,}000 random SKIjack-0 programs; the corpus programs in the subset & equal terms \\
+front0, spec0 & 200 random SKIjack-0 programs; 69 programs at the edges of the subset & equal by hash; same refusals \\
+front1, expander & the 22 corpus programs & 18 equal by hash; 4 refused by both, same class \\
+front1, expander & 492 edge programs & same terms or same refusal \\
+front1, expander & 200 random SKIjack-0 programs & equal by hash \\
+front1, expander & 200 random full-language programs & agree; the expander accepts 2 \\
+front1, expander & 200 random typed programs & agree; the expander accepts 180 \\
+front1, expander & the source of front1 (1{,}547 names) & equal, by hash \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Three implementations.}  The reference compiler (the
+\emph{expander}) is 1{,}554 lines of Python and compiles the full
+language.  The second, \texttt{spec0}, is 413 lines of Python written
+from the specification note that \S\ref{sec:compilation} condenses, and
+not from the expander's code; it compiles SKIjack-0 only.  The third is
+\texttt{front0}.  The three share no code.  They share an author, the
+specification, and the choice of abstraction algorithm, which the
+specification fixes.
+
+\paragraph{The corpus.}  The conformance corpus is 22 programs, each
+kept in two spellings (an ASCII lexicon and a Unicode one that parse to
+equal trees).  They include the self-interpreter and its variants,
+unary arithmetic, list operations, a namespace with lookups, a digit
+parser over a character type, and a small event-driven kernel.  Four of
+the 22 are fragments that do not compile on their own; every
+implementation must refuse them, with the same class of error.
+
+\paragraph{The earlier evidence.}  Six corpus programs compile to terms
+that \citet{Davis2027} built by hand before the language existed: the
+self-interpreter at 618 atoms, the two interpreters of
+Listing~\ref{lst:t3} at 768 and 771, two interpreters with a resolver
+at 950 and 1{,}066, and the equality on encodings at 240.  The match is
+exact.  We report it as a regression test and no longer as the main
+evidence, since the generator was written to reproduce those terms.
+The independent content of that match is narrower: the interpreter
+written out as twenty ordinary equations, with generation switched off,
+compiles to the same 618 atoms, so this compiler's abstraction agrees
+with the one used to build the artifact.
+
+\paragraph{The test suite.}  The Python package has a test suite that
+holds the implementation to the laws its specification states, on every
+corpus program: parsing a rendered program gives the tree that was
+rendered, in either lexicon; compiling the rendering of a compiled term
+that has been named against the program's own definitions gives that
+term back; both checkers leave the emitted terms unchanged; every
+emitted term is closed over $\{S,K,I\}$.  Where a test reads a value
+out of a compiled term, it applies the term to fresh marker atoms and
+observes which comes back, and never inspects combinator syntax.  At
+the commit above, 1{,}223 tests pass without a runtime present, and the
+756 tests of the two self-hosted front ends pass when Avon is supplied.
+
+\subsection{The runtime}\label{sec:runtime}
+
+Every compiled program is a closed $SKI$ term and can be run by any
+reducer for the calculus; the reference reducer is a short Python
+program that reduces by substitution.  The submitted version said this
+and also listed duties ``transferred to the virtual machine host'',
+and a reviewer asked which holds.  Both do, for different things.  A
+term's value needs nothing but the three rules.  A host is needed for
+what lies outside any term: building the input, reading the result,
+supplying fuel under the \texttt{@[]} policy, and re-running a program
+whose lookup blocked.
+
+A reducer may share work, and that changes contraction counts without
+changing results.  Table~\ref{tab:strategies} gives the counts for
+three runs of the self-interpreter under the substitution semantics of
+the reference reducer and under graph reduction with update in place.
+Avon implements both: its \emph{copy} strategy reproduces the reference
+counts exactly, and its \emph{share} strategy is the one used for the
+front ends.  Avon's test suite reduces 20{,}000 random terms under both
+strategies and compares the normal forms, and its design note reports a
+differential run of six million random terms against the reference
+reducer with no mismatch; we did not repeat the latter.  The submitted
+version asserted that results under sharing and jets ``have been
+verified identical in the experiments'' without describing an
+experiment; this paragraph is the experiment for sharing, and we make
+no claim here about jets.
+
+\begin{table}[htb]
+\centering
+\caption{Contractions for three level-1 runs under Avon's two
+reduction strategies.  All six runs return the same value as the
+reference reducer, whose counts are those of the copy column.}\label{tab:strategies}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+run & copy & share \\
+\midrule
+\texttt{whnfF |- <I K>@3}                & 340       & 323 \\
+\texttt{whnfF |- <UQ <I K>>@120}         & 91{,}556  & 63{,}326 \\
+\texttt{whnfF |- <whnfF three <I K>>@500} & 504{,}930 & 313{,}860 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Avon can also substitute native code for known subterms, as Turner's
+extended combinators and the SKIM machine's microcode did
+\citep{Turner1979,ClarkeEtAl1980,StoyeClarkeNorman1984}.  Its table is
+keyed by the structural hash of the compiled subterm, which is possible
+because compilation is deterministic to the atom and because
+supercombinators survive as subterms: of the 348 distinct nodes of the
+compiled self-interpreter, 40 are terms the program's own definitions
+name.  We note this as the use the predictability of
+\S\ref{sec:compilation} is put to, and leave its evaluation to other
+work.
+
+\section{What the checks establish}\label{sec:threats}
+
+\paragraph{What they establish.}  Three implementations of the
+compilation of SKIjack-0, in two languages, produce equal terms on the
+programs of Table~\ref{tab:checks}.  Each compiled front end
+reproduces itself, so the Python compilers are no longer needed to
+rebuild either.  The full
+language's front end, checkers included, agrees with the reference
+compiler on the corpus, on random programs and on its own source.
+
+\paragraph{What they do not.}
+\begin{itemize}[nosep]
+  \item \emph{Correctness.}  A fixed point is not a proof.  A compiler
+  that miscompiles consistently reproduces itself as readily as a
+  correct one, and three implementations of one specification inherit
+  its errors.  Nothing here relates the emitted terms to a semantics of
+  the source language; the paper gives none beyond the compilation
+  itself.
+  \item \emph{Independence.}  All three implementations have one
+  author, and \texttt{spec0} was written from a note that was written
+  after the expander.  The comparison is in the spirit of diverse
+  double-compiling \citep{Wheeler2005}, which answers the attack of
+  \citet{Thompson1984} by compiling a compiler with a second, unrelated
+  one; ours lacks the unrelatedness that argument needs.
+  \item \emph{The trusted base.}  The check trusts the reducer, the
+  host code that builds the input and reads the output by probing, and
+  the hash.  The reducer is a C program of some size and not the three
+  rules.  Its sharing strategy has been compared with the reference
+  reducer on random terms (\S\ref{sec:runtime}), and the comparison of
+  terms is by a 128-bit hash, not by traversal.
+  \item \emph{Scope.}  Both front ends are written in the subset, so
+  both fixed points exercise the compilation of SKIjack-0 only.
+  \texttt{front1}'s agreement on the rest of the language rests on the
+  corpus and on random programs, and the random programs of the full
+  language are a weak test of code generation: the expander accepts 2
+  of the 200 untyped ones, so those mostly test that the two refuse
+  alike.
+  \item \emph{Size of the evidence.}  The corpus is 22 programs.  The
+  random programs are drawn from grammars written by the author of the
+  compilers.
+\end{itemize}
+
+\paragraph{Limitations of the language.}  Numerals are unary and there
+is no binary integer type.  There is no standard library shared between
+programs: a library name used inside a quotation is encoded in place
+at each use.  A declared type has no parameters.  Qualified names parse
+and do not resolve, and the capturing macro form parses and is
+refused.  The language makes no performance claim; the counts above
+are measurements of size and of work on stated reducers.
+
+\section{Related work}\label{sec:related}
+
+\paragraph{Compiling to combinators.}  \citet{Turner1979,Turner1979b}
+introduced compilation of an applicative language to combinators by
+bracket abstraction, over a set extended beyond $S$, $K$ and $I$ to
+control the size of the output; SKIM realized such a set in microcode
+\citep{ClarkeEtAl1980,StoyeClarkeNorman1984,Stoye1985}.
+\citet{Hughes1982} proposed supercombinators, compiled from the program
+itself, as the alternative to a fixed set, and the compiled graph
+reduction that followed runs through the G-machine
+\citep{Johnsson1984,PeytonJones1987}.  SKIjack lifts as Hughes does and
+then abstracts each supercombinator into the fixed set $\{S,K,I\}$,
+which reincurs the growth he set out to avoid
+\citep{Noshita1985,JoyRaywardSmithBurton1985}.  We accept it because
+the term over three atoms is the object we want: it can be hashed,
+compared between implementations, and run by a reducer that knows three
+rules.
+
+\paragraph{Self-hosting compilers to combinators.}  The closest work is
+\citet{LynnCompilerQuest}, a sequence of compilers for growing subsets
+of Haskell, each written in the subset the previous one compiles, down
+to a first compiler given as combinator code for a small virtual
+machine written in C.  MicroHs \citep{Augustsson2024} is a
+Haskell compiler that translates to combinators, compiles itself, and
+ships its own combinator file so that a C compiler suffices to
+bootstrap it.  Both target a combinator set chosen for speed, with
+machine integers and primitive operations in the runtime, and both
+compile a language far larger than ours.  SKIjack differs in three
+respects, none of which makes it more useful as a compiler: the target
+has no primitive at all; the compiler's term is compared for equality
+with the output of two separately written compilers; and the terms are small enough in kind, if not in
+number, that they are also the objects of a mechanized
+development.\footnote{The Lean development \texttt{lean-ski} pins terms
+emitted by this compiler and proves properties of them; it is not used
+in this paper.}  The first compiler written in its own language is
+credited to \citet{Bohm1954} \citep{KnuthPardo1980}.
+
+\paragraph{Staging.}  Quotation resolved at compile time with
+evaluation as a later-stage operation is the design of MetaML
+\citep{TahaSheard2000} and Template Haskell
+\citep{SheardPeytonJones2002}.  SKIjack's quotation is a degenerate
+case: one object type per program, no antiquotation, no types for
+code.  Intensional operations inside a combinatory calculus are the
+subject of \citet{JayGivenWilson2011}, whose factorisation combinator
+does what no $SKI$ term can; SKIjack stays within $SKI$ and puts
+quotation in the compiler.
+
+\paragraph{Self-interpreters.}  Self-interpreters for the
+$\lambda$-calculus include those of
+\citet{Mogensen1992} and \citet{BerarducciBohm1993}; typed ones are
+studied by \citet{BrownPalsberg2016}.  The interpreter SKIjack was
+designed around is that of \citet{Davis2027}.  The data encodings are
+those of \citet{Scott1962} and \citet{BohmBerarducci1985}, and the
+family of small languages over combinators begins with the CUCH of
+\citet{BohmGross1966}.
 
 \section{Conclusion}
 
-SKIjack is a language whose feature set was read off an existing 
-artifact rather than designed in advance, like the assembly language of 
-old.  Three consequences follow from that discipline.  The declaration
-of an object language generates the furniture an interpreter over it 
-requires, so authoring the semantics of a new symbol is an edit to a 
-single equation: the two interpreters of \S\ref{sec:interpreters} differ in 
-one line and in three atoms. The generation costs nothing over manual 
-construction; six programs compile to the artifacts of
-\citet{Davis2027} atom for atom.
-Finally, a namespace is an ordinary core parameter rather than a 
-primitive, which is what makes its cost legible: a literal is an 
-association list, and a hit is linear in where the fact sits.
-
-This is not, of course, performant!  The reference host is an oracle; 
-what a runtime would do with these terms is \S\ref{sec:runtime} 
-and, in earnest, other work. The standard subject of
-\S\ref{sec:standard-subject} is specified and unbuilt, and with it the 
-tokenization half of \S\ref{sec:chars}. Self-hosting is declined deliberately at the current time, per \S\ref{sec:limits}.
-Rather, the exploration
-of supercombinator techniques by \mbox{SKIjack} and its virtual machine(s)
-may spur further reflection and development in the field of efficient 
-functional language implementation, as well as reconceptualization of
-the role of combinatory logic in the foundations of computer science
-and verifiable computing.
+SKIjack compiles a small functional language to the three combinators
+and nothing else, and its compiler is now a term of that calculus which
+rebuilds itself from its own source.  The evidence that the compilation
+is what its specification says is an equality of terms between that
+term's output and two other implementations.  The evidence does not
+reach correctness against a semantics, and the plain next steps are the
+ones \S\ref{sec:threats} names: an implementation by another hand, and
+a formal statement of the source language against which the emitted
+terms can be judged.
 
 \section*{Data availability statement}
 
-A repository containing the specification and an implementation of the
-language used to produce the results in this paper is available at
-\url{https://github.com/sigilante/skijack}.
-This requires only the Python package \texttt{aviary-kernel}.
+The language specification, the reference implementation, the two
+self-hosted front ends, the corpus and the checks of
+Table~\ref{tab:checks} are at
+\url{https://github.com/sigilante/skijack} (version 0.2.6, commit
+\texttt{ab14074}).  The runtime is at
+\url{https://github.com/sigilante/avon} (commit \texttt{6720ec6}).  The
+hand-built terms of \citet{Davis2027} are archived with that paper.
 
 \printbibliography
 
@@ -1302,63 +937,12 @@ This requires only the Python package \texttt{aviary-kernel}.
 
 \section{Language description}\label{sec:language-description}
 
-% SKIjack recognizes one grammar but supports two lexicons.  (The Unicode 
-% lexicon typically replaces ASCII digraphs.)  Table~\ref{tab:tokens} lists the tokens and their corresponding representations.
-
-% \begin{table}[b!]
-% \centering
-% \begin{longtable}{@{}l l l@{}}
-% \caption{The token table.  Below the rule are identifier glyphs: names
-% rather than operators, so they lex as identifiers and may be shadowed by
-% a declaration, which no row above the rule may be.}\label{tab:tokens} \\
-% \toprule
-% ASCII & Unicode & meaning \\
-% \midrule
-% \endfirsthead
-% \toprule
-% ASCII & Unicode & meaning \\
-% \midrule
-% \endhead
-% \texttt{:=*} & \texttt{≔*} & macro definition \\
-% \texttt{:=!} & \texttt{≔!} & capturing macro \\
-% \texttt{===} & \texttt{≡} & type declaration \\
-% \texttt{ns\{} & \texttt{ns\{} & namespace literal open \\
-% \texttt{?\^{}} & \texttt{∵} & scry \\
-% \texttt{|>} & \texttt{▹} & case \\
-% \texttt{|-} & \texttt{⊢} & interpreter selection \\
-% \texttt{:=} & \texttt{≔} & definition \\
-% \texttt{=>} & \texttt{↦} & fact \\
-% \texttt{->} & \texttt{→} & signature arrow \\
-% \texttt{:} & \texttt{:} & signature colon \\
-% \texttt{=} & \texttt{=} & equation \\
-% \texttt{|} & \texttt{|} & type alternative \\
-% \texttt{<} & \texttt{<} & quotation open \\
-% \texttt{>} & \texttt{>} & quotation close \\
-% \texttt{\textbackslash{}} & \texttt{λ} & lambda \\
-% \texttt{.} & \texttt{.} & name qualifier \\
-% \texttt{;} & \texttt{;} & branch separator \\
-% \texttt{,} & \texttt{,} & fact separator \\
-% \texttt{/} & \texttt{/} & path separator \\
-% \texttt{(} & \texttt{(} & group open \\
-% \texttt{)} & \texttt{)} & group close \\
-% \texttt{[} & \texttt{[} & cell open \\
-% \texttt{]} & \texttt{]} & cell close \\
-% \texttt{\{} & \texttt{\{} & block open \\
-% \texttt{\}} & \texttt{\}} & block close \\
-% \midrule
-% \texttt{B} & \texttt{∘} & composition (B) \\
-% \texttt{C} & \texttt{⇄} & swap (C) \\
-% \texttt{W} & \texttt{⋈} & duplicate (W) \\
-% \texttt{Y} & \texttt{Υ} & fixpoint (Y) \\
-% \texttt{EQ} & \texttt{≟} & equality on data \\
-% \bottomrule
-% \end{longtable}
-% \end{table}
-
-SKIjack's grammar is given in
-Listing~\ref{lst:grammar}; newlines terminate a
-declaration and an equation, and are invisible inside brackets, a case
-block and a namespace literal.
+SKIjack's grammar is given in Listing~\ref{lst:grammar}.  Newlines
+terminate a declaration and an equation, and are invisible inside
+brackets, a case block and a namespace literal.  SKIjack-0
+(\S\ref{sec:compilation}) is the part of it without \texttt{run},
+\texttt{sig}, \texttt{core} and \texttt{macro} declarations and without
+quotation, scry and namespace expressions.
 
 \begin{lstlisting}[frame=none,
                    label=lst:grammar,
@@ -1369,7 +953,7 @@ decl      := type-decl | sig | equation | macro | core | def | run
 run       := NAME ':=' [expr '|-'] '<' expr '>' ('@' NUMBER | '@[]')
 type-decl := NAME '===' ctor ('|' ctor)*
 ctor      := CNAME TYPE*                     -- CNAME capitalized; fields are types
-sig       := NAME ':' TYPE ('->' TYPE)*       -- optional; ignored by the expander
+sig       := NAME ':' TYPE ('->' TYPE)*       -- optional; checked by Stage B
 equation  := NAME NAME* '=' expr             -- inside a core, or at top level
 core      := NAME NAME* ':=' '{' equation* '}'   -- parameters after the name
 macro     := NAME NAME* ':=*' expr | NAME NAME* ':=!' expr
@@ -1387,26 +971,6 @@ atom      := NAME | GLYPH | '(' expr ')'
 branch    := CNAME NAME* expr
 fact      := path '=>' expr
 path      := ('/' NAME)+
-\end{lstlisting}
-
-\newpage
-A quotation may nest inside another quotation.  Fuel is a
-subscript \texttt{@n} with \texttt{@[]} standing for the runtime policy 
-of \S\ref{sec:execution-model}.  Axes address cells and never names;
-qualified names parse and do not yet resolve.
-
-\section{The artifact}\label{app:artifact}
-
-\texttt{whnfF} compiles to 618 atoms, identical to 
-Appendix~B of \citet{Davis2027} (Listing~\ref{lst:whnfFSKI}).
-
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,
-                   label=lst:whnfFSKI,
-                   caption={The \texttt{whnfF} function fully expanded.},
-                   breaklines=true,
-                   frame=none,
-                   literate=]
-S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (K S) (S (K K) (S I (K K)))))) (S (K K) (S (K (S (S (K S) (S (K K) (S (S (S (S (S (S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (K S) (S (S (K S) (S (S (K S) (S (S (K S) K) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S I)) K)))))) (K (S (K K) (S (K (S (K K))) (S (K (S I)) K)))))) (K (S (K K) (S (K K) (S (K (S I)) K)))))))) (S (K K) (S (S (K S) (S (K K) (S (K S) (S (K (S (K S))) (S (K K)))))) (K (S (K K) (S (K (S (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))) K))))))) (K K)) (K (S (S I (K K)) (K (S (K (S (S I (K K)))) (S (K K) (S (K (S (K (S (S I (K K)))))) (S (K (S (K K))) (S (K (S (K (S (K (S (K (S (K K) (S (K (S I)) K))))))))) (S (K (S (K (S (K (S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (K S) (S (K (S I)) K)))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) K))) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))))))))))))) (S (S (K S) (S (K K) (S (K S) (S (K (S (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K)))))))) (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))))))) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))))))))))))))) (K (S (S I (K K)) (K (S (K (S (S I (K K)))) (S (K K) (S (K K) (S (K (S (K (S (K K) (S (K (S I)) K))))) (S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (K S) (S (K (S I)) K)))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) K))) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K)))))))))))))))))) (K (S (S I (K K)) (K (S (K (S (K (S (K K) (S (K (S I)) K))))) (S (K (S I I)) (S (S (K S) K) (K (S I I))) (S (K (S (S (K S) (S (K (S I)) K)))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) K))) (K (S (K (S (K K))) (S (K (S (K K))) (S (K (S (K K))) (S (S (K S) (S (K K) (S (K S) (S (K (S I)) K)))) (K K))))))))))))))) (S (K K) (S (K (S I)) K))))))) K)))
 \end{lstlisting}
 
 \end{document}
