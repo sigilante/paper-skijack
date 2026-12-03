@@ -468,15 +468,16 @@ compiled from Lean, not in Lean's kernel.}\label{tab:checks}
 \toprule
 implementations & programs & result \\
 \midrule
-spec0, reference & 1{,}000 random SKIjack-0 programs; the corpus programs in the subset & equal \\
-front0, spec0 & 200 random SKIjack-0 programs; 71 programs at the edges of the subset & equal; same refusals \\
+spec0, front0, front1, reference & one set of 1{,}000 random SKIjack-0 programs, 157 with a mutually recursive group & equal \\
+spec0, reference & the corpus programs in the subset & equal \\
+front0, spec0 & 71 programs at the edges of the subset & equal; same refusals \\
 front1, reference & the 22 corpus programs & 18 equal; 4 refused by both \\
-front1, reference & 494 edge programs; 200 random SKIjack-0 programs & equal; same refusals \\
+front1, reference & 494 edge programs & equal; same refusals \\
 front1, reference & 200 random typed programs of the full language & agree; 180 accepted \\
 front1, reference & 200 random untyped programs of the full language & agree; 2 accepted \\
 \midrule
 Lean, reference & the sources of front0 and front1 & 492 and 1{,}547 terms identical \\
-Lean, reference & 1{,}000 random SKIjack-0 programs, 157 with a mutually recursive group & identical \\
+Lean, reference & the same 1{,}000 random SKIjack-0 programs & identical \\
 Lean, reference & 46 programs at the edges of mutual recursion & 35 identical, 10 refused by both, 1 differs \\
 Lean, reference & 1{,}260 programs: corpus files in both spellings, whole and with each line deleted & terms and checkers' verdicts agree \\
 \bottomrule
@@ -658,8 +659,7 @@ quotient soundness.
   \texttt{front1}'s agreement on the rest of the language rests on the
   corpus and on random programs, and the untyped random programs are a
   weak test of code generation, since the reference compiler accepts 2
-  of 200.  The 1{,}000 random programs compare the two Python
-  implementations only.
+  of 200.
   \item \emph{Size of the evidence.}  The corpus is 22 programs, and
   the random programs are drawn from grammars written by the author of
   the compilers.
