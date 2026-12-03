@@ -184,7 +184,8 @@ with the other three on one program, and the other three were wrong.
   \item A term-for-term specification of the compilation of SKIjack-0,
   the subset the front ends are written in (\S\ref{sec:compilation}).
   \item Two self-hosted front ends, for the subset (492 names) and for
-  the full language with its two static checkers (1{,}547 names).  Each
+  the full language (1{,}547 names), which includes its two static
+  checkers and the generation of interpreters from declarations.  Each
   reproduces itself by hash, and the larger does so over two observed
   stages (\S\ref{sec:selfhost}).
   \item Agreement of four implementations on the front ends' sources,
@@ -252,12 +253,43 @@ compiler with the Scott encoding of the term \texttt{t}; a run
 \texttt{n}, its fuel, and the quotation, so that the steps a program
 takes and its failure to finish within a budget are values the
 surrounding program can inspect.  Only a term named before the program
-runs can be quoted.  Declaring an object type generates the parts of an
-interpreter over it that the declaration determines, as source text.
-An interpreter may take a resolver from paths to answers, and a
-namespace literal compiles to one.  None of this is in the subset the
-front ends are written in, and the evidence of this paper for it is
-agreement on a corpus only (\S\ref{sec:evaluation}).
+runs can be quoted.  An interpreter may take a resolver from paths to
+answers, and a namespace literal compiles to one.
+
+\paragraph{Interpreters by declaration.}  The language is declarative
+where it matters most to its purpose: an interpreter is declared, not
+constructed.  An interpreter over a type of applicative terms has a
+fixed shape, a walk down the application spine, a step equation for
+each head symbol, a rebuilder for the arguments left over, and a loop
+that spends fuel, and all of it but the meaning of each symbol is
+determined by the types.  So the compiler generates it, as ordinary
+source text, from the declarations of the object type and of the
+interpreter's outcome and result types, and the author writes only the
+equations that differ from the defaults.  This is a complete program,
+with two interpreters for an object language of five constructors:
+\begin{quote}\ttfamily
+term5 \ \ === S | K | I | App term5 term5 | Err\\
+outcome === Stepped term5 | Done | Errd\\
+result \ === RVal term5 | RErr | RTime\\
+omega = S I I (S I I)\\
+wf5Abs := \{ stepErr acc = Errd \}\\
+wf5Omg := \{ stepErr acc = omega \}
+\end{quote}
+The first turns the new symbol \texttt{Err} into an error outcome and
+the second diverges on it.  They compile to 768 and 771 atoms and
+differ by exactly the three atoms that separate the two bodies of
+\texttt{stepErr}; the other seven hundred are generated, alike for
+both.  Generation adds no semantics of its own: the self-interpreter
+written out as nineteen equations compiles to the same 618 atoms as
+its one-equation declaration.  Giving a symbol a different meaning is
+thus an edit to one equation.
+
+None of the features of this section beyond equations and types is in
+the subset the front ends are written in.  The generator is, however,
+part of what is self-hosted: \texttt{front1} and the Lean compiler
+both implement it, and the evidence for it is their agreement with the
+reference compiler on the corpus, which holds these programs
+(\S\ref{sec:evaluation}).
 
 Two static checkers run before code is emitted: Stage~A, a syntactic
 pass (arity, case completeness and order, scope), and Stage~B,
