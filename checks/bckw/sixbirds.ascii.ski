@@ -1,0 +1,42 @@
+-- An interpreter for S, K, I, B, C and W, by declaration.
+--
+-- The object language is the three combinators of the calculus, Curry's
+-- B, C and W, and seven inert symbols V0..V6 that stand for the free
+-- atoms of a benchmark term.  Everything an interpreter over this type
+-- needs but the meaning of the new symbols is generated: the spine
+-- walker, the rebuilder, the step equations of S, K and I, `step` and
+-- the fuel loop.  What is written here is the three rules
+--
+--     B a b c = a (b c)      C a b c = a c b      W a b = a b b
+--
+-- each as one equation per argument awaited, and one equation for each
+-- inert symbol saying that it never steps.
+term  === S | K | I | B | C | W | V0 | V1 | V2 | V3 | V4 | V5 | V6 | App term term
+maybe === Nothing | Just term
+
+six := {
+  stepB3 x y z rest = Just (rb (App x (App y z)) rest)
+  stepB2 x y r = r Nothing (stepB3 x y)
+  stepB1 x r = r Nothing (stepB2 x)
+  stepB args = args Nothing stepB1
+
+  stepC3 x y z rest = Just (rb (App (App x z) y) rest)
+  stepC2 x y r = r Nothing (stepC3 x y)
+  stepC1 x r = r Nothing (stepC2 x)
+  stepC args = args Nothing stepC1
+
+  stepW2 x y rest = Just (rb (App (App x y) y) rest)
+  stepW1 x r = r Nothing (stepW2 x)
+  stepW args = args Nothing stepW1
+
+  stepV0 args = Nothing
+  stepV1 args = Nothing
+  stepV2 args = Nothing
+  stepV3 args = Nothing
+  stepV4 args = Nothing
+  stepV5 args = Nothing
+  stepV6 args = Nothing
+}
+
+-- one run, so that the program is a complete level-1 program
+example := six |- <B K I S>@2

@@ -133,7 +133,7 @@
 \maketitle
 
 \begin{abstract}
-SKIjack is a small functional language that compiles to closed terms
+SKIjack is a small declarative functional language that compiles to closed terms
 over $S$, $K$ and $I$, with no primitive data or operations.  Its
 compiler's front end, written in a subset of the language, is one closed
 term of 129{,}212 atoms.  Given its own source as characters, that term
@@ -141,7 +141,14 @@ returns the compiled term of each of its 492 definitions, equal by
 structural hash to those of a reference compiler in Python.  A larger
 front end for the full language, with both of its static checkers,
 reproduces itself by hash, and the compiler it emits, run on
-the same source, emits the same terms byte for byte.  Four
+the same source, emits the same terms byte for byte.  The calculus
+cannot quote its own terms.  That fixes where quotation, reading and
+staging live in the design, and it requires a host to observe the fixed
+point.  An interpreter is declared: from the type of an object language
+the compiler generates all of its interpreter but the rules of the new
+symbols, and one so declared for six combinators matches a benchmark
+suite on 292 terms: the result and the exact step count of 285, and
+the failure to finish of 7.  Four
 implementations agree term for term.  One of them is a compiler in
 Lean, whose compilation scheme is proved to simulate the steps of a
 source semantics, mutual recursion included\FZEROABS.  Comparing it with
@@ -149,7 +156,8 @@ the others exposed a miscompilation they shared, now corrected.  The
 checks show agreement and a two-stage fixed point, not correctness: the
 implementations have one author, the larger front end's runs use native
 shortcuts of the runtime, and all runs need a graph reducer with
-sharing.
+sharing.  With Turner's $B$ and $C$ added to the target, the two front
+ends would be 2.3 and 2.7 times smaller.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -164,6 +172,19 @@ SKIjack takes the calculus without extension.  A program compiles to
 closed terms over $\{S,K,I\}$ and nothing else: data are Scott-encoded
 functions, numerals are unary, and recursion is the fixed-point
 combinator written out in fourteen atoms.
+
+The design is not free.  In a calculus whose programs are data,
+quotation costs nothing and the designer chooses where evaluation is
+staged.  $SKI$ is not such a calculus.  No closed term $Q$ satisfies
+$Q\,M \twoheadrightarrow \langle M\rangle$ for every closed $M$, where
+$\langle M\rangle$ is an encoding of $M$ as data
+\citep[Proposition~3.1]{Davis2027}, a consequence of
+\citet[Theorem~3.2]{JayGivenWilson2011}: a term cannot take another
+term apart.  So two operations that a language over $SKI$ needs are
+closed to its programs: making data of a term, and telling what a term
+is.  SKIjack gives the first to the compiler and the second to the
+host.  \S\ref{sec:fixed} follows that decision through the language,
+down to the form the self-hosting check must take.
 
 A compiler with so austere a target raises a plain question: how do we
 know that the terms it emits are the terms it should emit?  We give
@@ -181,13 +202,22 @@ with the other three on one program, and the other three were wrong.
 
 \paragraph{Contributions.}
 \begin{enumerate}[nosep]
+  \item An account of what the calculus fixes in the design of a
+  language over it, and of the sense in which the resulting language is
+  declarative (\S\ref{sec:fixed}, \S\ref{sec:language}).
+  \item Interpreters by declaration.  The compiler generates an
+  interpreter from the declaration of its object language, and the
+  author writes only the rules of the symbols that are new.  An
+  interpreter for six combinators, so declared, agrees in result and in
+  step count with a benchmark suite whose expectations
+  other reducers set, on 292 of its terms (\S\ref{sec:interpreters}).
   \item A term-for-term specification of the compilation of SKIjack-0,
   the subset the front ends are written in (\S\ref{sec:compilation}).
   \item Two self-hosted front ends, for the subset (492 names) and for
   the full language (1{,}547 names), which includes its two static
-  checkers and the generation of interpreters from declarations.  Each
-  reproduces itself by hash, and the larger does so over two observed
-  stages (\S\ref{sec:selfhost}).
+  checkers and the generation of interpreters.  Each reproduces itself
+  by hash, and the larger does so over two observed stages
+  (\S\ref{sec:selfhost}).
   \item Agreement of four implementations on the front ends' sources,
   a corpus and random programs, and a miscompilation that the agreement
   of three of them had hidden (\S\ref{sec:evaluation}).
@@ -195,6 +225,8 @@ with the other three on one program, and the other three were wrong.
   compilation scheme, mutual recursion included, with checkers, proved
   sound, that confirm the theorems' hypotheses for both front ends'
   sources (\S\ref{sec:semantics}).
+  \item Measurements of what the target without primitives costs
+  (\S\ref{sec:cost}).
 \end{enumerate}
 
 Self-hosting compilers that target combinators exist
@@ -230,6 +262,59 @@ which come back, and never inspects combinator syntax.  The
 truncated to 128 bits; equal trees have equal hashes however their
 subterms are shared.
 
+\section{What the calculus fixes}\label{sec:fixed}
+
+The result of \S\ref{sec:intro}, that no closed term quotes every closed
+term, is a statement about terms.  Four
+features of SKIjack and of its compiler follow from it.  We set them
+out first, because they are not choices, and the rest of the design is
+made inside them.
+
+\paragraph{Quotation belongs to the compiler.}  A quotation
+\texttt{<t>} is replaced, before anything runs, by the Scott encoding
+of the term \texttt{t}.  Only a term the compiler can see can be
+quoted: one the program writes out or names.  No form quotes the value
+of a variable, because no term could implement that form.
+
+\paragraph{Reading belongs to the host.}  The host reads a value by
+probing (\S\ref{sec:background}), which tells it which constructor a
+datum was built with and nothing about how any term is written.
+Probing cannot tell two terms apart in general: $S\,K\,K$ and $I$ are
+distinct normal forms that agree on every argument.  Whether two terms
+have the same syntax is therefore settled outside the calculus, by the
+structural hash, which the host computes from syntax that no term can
+see.  Every equality of terms reported in this paper is of that kind.
+
+\paragraph{The levels are declared, not climbed.}  A program runs at
+one of two levels.  At level~0 its compiled term is handed to a reducer
+as it stands: it reaches weak head normal form or it does not, and
+nothing can be observed partway.  At level~1 a quotation is handed to
+an interpreter with a budget, written \texttt{i |- <t>@n}: the
+interpreter \texttt{i} is an ordinary term, applied to the numeral
+\texttt{n}, its fuel, and to the quotation.  There a program's steps
+are counted, its failure to finish within the budget is a value, and
+its errors are values, all because the interpreter is a term the
+surrounding program names.  This is a tower in the sense of
+\citet{Smith1984} with one difference.  In a reflective tower a program
+crosses upward at run time, by reifying the state it runs under.  Over
+$SKI$ that crossing is what that result denies, so which terms are
+data, and which interpreter runs them, is written in the source text
+and fixed before the program runs.
+
+\paragraph{A compiler that is a term consumes and emits data.}  The
+self-hosted front end of \S\ref{sec:selfhost} is subject to the same
+limit, and the limit shapes the paper's main check.  The front end is a term.  The
+program it compiles must therefore reach it as data, a list of
+characters, and the terms it emits must be data as well, of a type with a
+constructor for each of $S$, $K$ and $I$ and one for application, if
+the host is to read them.  It cannot compare what it emits with the term that it is,
+since it cannot read that term.  So the check that the front end
+reproduces itself is made where that result allows: the host reads
+the emitted data by probing, rebuilds the terms, and compares their
+hashes with those of the reference compiler's terms.  That the fixed point is
+observed by a host, and not computed by the compiler, is a property of
+the calculus and not of our implementation.
+
 \section{The language}\label{sec:language}
 
 SKIjack has a kernel of about a dozen forms, each with one expansion
@@ -247,26 +332,62 @@ compiled program has no environment.
 
 The language was designed around a self-interpreter for $SKI$ written
 in $SKI$ \citep{Davis2027}, and the features beyond the subset serve
-interpreters.  A \emph{quotation} \texttt{<t>} is replaced by the
-compiler with the Scott encoding of the term \texttt{t}; a run
-\texttt{i |- <t>@n} applies the interpreter \texttt{i} to the numeral
-\texttt{n}, its fuel, and the quotation, so that the steps a program
-takes and its failure to finish within a budget are values the
-surrounding program can inspect.  Only a term named before the program
-runs can be quoted.  An interpreter may take a resolver from paths to
-answers, and a namespace literal compiles to one.
+interpreters: the quotation and the run under a named interpreter of
+\S\ref{sec:fixed}, the generation of interpreters
+(\S\ref{sec:interpreters}), and namespaces.  An interpreter may take a
+resolver from paths to answers, and a namespace literal compiles to
+one.
 
-\paragraph{Interpreters by declaration.}  The language is declarative
-where it matters most to its purpose: an interpreter is declared, not
-constructed.  An interpreter over a type of applicative terms has a
-fixed shape, a walk down the application spine, a step equation for
-each head symbol, a rebuilder for the arguments left over, and a loop
-that spends fuel, and all of it but the meaning of each symbol is
-determined by the types.  So the compiler generates it, as ordinary
-source text, from the declarations of the object type and of the
-interpreter's outcome and result types, and the author writes only the
-equations that differ from the defaults.  This is a complete program,
-with two interpreters for an object language of five constructors:
+\paragraph{In what sense declarative.}  We call the language
+declarative and mean three things, each of which can be checked.
+
+First, a program is a set of declarations with no order of its own.  A
+name may be used above the line that declares it, a constructor above
+its type, and the compiler finds the recursion among the equations
+itself (\S\ref{sec:compilation}).  No declaration is executed; each is
+compiled to a closed term, and the terms are the program.  The one
+order that matters is that of the constructors within a type, which is
+the order of the continuations of its case analysis and so part of the
+type.
+
+Second, what a declaration determines, the compiler derives.  A type
+declaration yields its constructors and its case analysis.  The type declarations
+of an interpreter yield its walk, its rebuilder, its
+default steps and its loop (\S\ref{sec:interpreters}).  A namespace
+literal yields its resolver.  The author says which symbols exist and
+what the new ones mean, and does not say how a term is traversed.
+
+Third, staging is stated: the program text says which terms are data
+and which interpreter runs them under what budget, as
+\S\ref{sec:fixed} describes.
+
+The word has limits here.  Nothing is searched for or solved, as in
+logic programming: an equation is a rewriting rule, read left to
+right.  Cost is not hidden: the author writes the fuel, and the
+compiler reports the size of every term.  And the subset that the front
+ends are written in, which is also what the theorems of
+\S\ref{sec:semantics} cover, is declarative in the first sense only.
+
+Two static checkers run before code is emitted: Stage~A, a syntactic
+pass (arity, case completeness and order, scope), and Stage~B,
+Hindley--Milner inference over the declared types.  Both only reject:
+for every program of the corpus they accept, the emitted terms are the
+same with the checkers on or off.  We claim no soundness for either.
+
+\section{Interpreters by declaration}\label{sec:interpreters}
+
+An interpreter is declared, not constructed.  An interpreter over a
+type of applicative terms has a fixed shape: a walk down the
+application spine (the chain of applications that ends at the head
+symbol), a step equation for each head symbol, a rebuilder
+for the arguments left over, and a loop that spends fuel.  All of it
+but the meaning of each symbol is determined by the types.  So the
+compiler generates it, as ordinary source text, from the declarations of the object type and of the interpreter's outcome and result types
+(what one step returns and what a run returns),
+and the author writes only the equations that differ from the defaults.
+This is a complete program, with two interpreters for an object
+language of five constructors; each \texttt{:=} line declares an
+interpreter, and the equations inside it replace generated defaults:
 \begin{quote}\ttfamily
 term5 \ \ === S | K | I | App term5 term5 | Err\\
 outcome === Stepped term5 | Done | Errd\\
@@ -282,20 +403,127 @@ differ by exactly the three atoms that separate the two bodies of
 both.  Generation adds no semantics of its own: the self-interpreter
 written out as nineteen equations compiles to the same 618 atoms as
 its one-equation declaration.  Giving a symbol a different meaning is
-thus an edit to one equation.
+an edit to one equation.
 
-None of the features of this section beyond equations and types is in
-the subset the front ends are written in.  The generator is, however,
-part of what is self-hosted: \texttt{front1} and the Lean compiler
-both implement it, and the evidence for it is their agreement with the
-reference compiler on the corpus, which holds these programs
-(\S\ref{sec:evaluation}).
+The generator is part of what is self-hosted: \texttt{front1} and the
+Lean compiler both implement it, and agree with the reference compiler
+on the corpus, which contains these programs (\S\ref{sec:evaluation}).
 
-Two static checkers run before code is emitted: Stage~A, a syntactic
-pass (arity, case completeness and order, scope), and Stage~B,
-Hindley--Milner inference over the declared types.  Both only reject:
-for every program of the corpus they accept, the emitted terms are the
-same with the checkers on or off.  We claim no soundness for either.
+\subsection{An object language with six combinators}\label{sec:six}
+
+The programs above come from the paper the language was designed
+around,
+and the compiler was written to reproduce them.  To try the generator
+on a language it was not written for, we declared one: $S$, $K$ and $I$
+with Curry's $B$, $C$ and $W$ \citep{CurryFeys1958}, whose rules are
+$B\,a\,b\,c \to a\,(b\,c)$, $C\,a\,b\,c \to a\,c\,b$ and
+$W\,a\,b \to a\,b\,b$, and seven inert symbols to stand for the free
+atoms of a term.
+\begin{quote}\ttfamily
+term \ === S | K | I | B | C | W | V0 | ... | V6 | App term term\\
+maybe === Nothing | Just term\\
+six := \{\\
+\ \ stepB3 x y z rest = Just (rb (App x (App y z)) rest)\\
+\ \ stepB2 x y r = r Nothing (stepB3 x y)\\
+\ \ stepB1 x r = r Nothing (stepB2 x)\\
+\ \ stepB args = args Nothing stepB1\\
+\ \ stepC3 x y z rest = Just (rb (App (App x z) y) rest)\\
+\ \ ...\\
+\ \ stepW2 x y rest = Just (rb (App (App x y) y) rest)\\
+\ \ ...\\
+\ \ stepV0 args = Nothing\\
+\ \ ...\\
+\}
+\end{quote}
+A rule that awaits $k$ arguments is $k+1$ equations, one for each
+argument taken from the spine and one that rebuilds the term; an
+equation that finds the spine too short answers \texttt{Nothing}, that
+there is no redex.  An inert symbol is one equation.  The author writes
+18 equations: 11 for the three rules and 7 for the inert symbols.  The
+compiler adds 29: 2 for the walk and 13 for the continuations it hands
+to a leaf, 2 for the rebuilder, the 9 equations of $S$, $K$ and $I$,
+the step function, and 2 for the loop.
+Neither the generator nor the checkers were changed for this program;
+both checkers accept it, and the interpreter \texttt{six} compiles to
+2{,}694 atoms.
+
+\paragraph{The test.}  \texttt{combinator-benchmarks}
+\citep{CombinatorBenchmarks} is a suite for reducers of combinator
+terms.  Each of its rows is a term with the status, the normal form and
+the number of steps that normal-order reduction must report.  Its step counts are those of the reference reducer, reproduced by a
+small reducer written apart from it and, for the terms over $S$, $K$
+and $I$, by Avon \citep{Avon}, a C runtime for $SKI$, reducing by
+substitution; the normal forms expected of family C come from
+arithmetic and not from a reducer.  We took the rows of its first three families that use only the
+six combinators: rules on free atoms with laziness traps and
+divergent terms (A), Smullyan's birds \citep{Smullyan1985} translated
+into $\{S,K,I\}$, $\{S,K\}$ and $\{B,C,K,W\}$ (B), and Church-numeral
+arithmetic (C).  Of 334 such rows we left out 36 that need more than 2{,}000 steps, 5
+for which the suite has no step count, and one that must run out of
+fuel under head reduction, a case the script does not handle.
+
+For each of the remaining 292 rows a script quotes the term, runs
+\texttt{six} on the quotation, and reads the result back by probing.
+The interpreter reduces to weak head normal form and does not report
+the fuel it used.  The script therefore finds the number of steps by
+search: the least fuel at which the interpreter returns a term, less
+one for the final step that finds no redex.  To reach a normal form it
+runs the interpreter again on each argument of the result's spine, left
+to right, and adds the steps.  It takes from the suite the choice of
+rows and each row's budget; the expected result and count are used
+only to compare.
+
+\begin{table}[htb]
+\centering
+\caption{The declared six-combinator interpreter on
+\texttt{combinator-benchmarks}.  Object steps are the suite's expected
+counts, which the interpreter matched on every row.  Host contractions
+are those of the runs at the least sufficient fuel, reducing without
+sharing.}\label{tab:six}
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+family & written in & rows & object steps & host contractions & per step \\
+\midrule
+A & $S,K,I$     & 30 &    136 &    157{,}240 & 1{,}156 \\
+A & $S,K$       & 23 &    152 &    183{,}202 & 1{,}205 \\
+A & $B,C,K,W$   & 23 &    138 &    160{,}655 & 1{,}164 \\
+A & (must not finish) & 7 & & & \\
+B & $S,K,I$     & 55 &    786 & 1{,}169{,}933 & 1{,}488 \\
+B & $S,K$       & 55 &    820 & 1{,}215{,}327 & 1{,}482 \\
+B & $B,C,K,W$   & 55 &    310 &    422{,}645 & 1{,}363 \\
+C & $S,K,I$     & 21 & 9{,}216 & 15{,}628{,}567 & 1{,}696 \\
+C & $B,C,K,W$   & 23 & 7{,}893 & 12{,}125{,}789 & 1{,}536 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All 292 rows agree.  On 285 the interpreter reaches the expected
+result in the expected number of steps, to the unit: with one unit of
+fuel fewer, a head reduction times out.  (One of these rows expects a
+status and a count only.)  The other 7 are terms that must not finish
+within their budget, and do not.  The check took 13{,}780 runs of the
+interpreter and 301 million host contractions, of which the 31 million
+of Table~\ref{tab:six} are the runs at the least sufficient fuel; the
+rest are the search and the reading back.
+
+One object step costs between about 1{,}150 and 1{,}700 host
+contractions.  The self-interpreter of \citet{Davis2027}, over four
+constructors, takes 340 host contractions for a single step.  We
+attribute the difference to Scott encoding at this width: the object
+type has fourteen constructors, so every node the walk visits is a case
+analysis over fourteen continuations.
+
+The test has limits.  It covers the interpreter and not the terms a
+SKIjack program would hand it, since the compiler emits no $B$, $C$ or
+$W$.  The reducer that runs \texttt{six} is the one that fixed the
+suite's expectations, so an error in its rules for $S$, $K$ and $I$ could go unseen.  Its
+rules for $B$, $C$ and $W$ it never applies while it runs \texttt{six},
+which is a term over $S$, $K$ and $I$; there the comparison is between
+the declared rules and the reducer's own.  And
+the generator handles one shape of language only, leaves and a single
+binary application.  A language with binders, or with a constructor
+that carries anything else, is refused.
 
 \section{Compilation}\label{sec:compilation}
 
@@ -387,15 +615,15 @@ compiler, \texttt{front} is a closed term of 129{,}212 atoms.
 
 \texttt{front} takes a program as a Scott list of characters, each a
 datum of seven bits.  It reduces to a list that holds, for each name of
-the program and each prelude name the program does not declare, the
-name and its compiled term as a datum of the type
-\texttt{S | K | I | App term term}, or to an error value.  Inside, it
+the program and each prelude name the program does not declare, the name and its compiled term as a datum of a type with a constructor
+for each of $S$, $K$ and $I$ and one for application, or to an error
+value.  Inside, it
 lexes, interns each identifier as a binary number so that its tables
 are tries, parses in two passes, desugars, lifts lambdas, finds the
 recursion groups and abstracts.  There is no primitive it could call
 for any of this: comparing two names is a walk down two Scott lists.
 
-The host is a command of Avon \citep{Avon}, a C runtime for $SKI$; this
+The host is a command of Avon \citep{Avon}; this
 part of it is about 900 lines of C.  It builds the input list from the
 source file, applies \texttt{front}, reduces, reads the result by
 probing, and prints the structural hash of each emitted term.  A Python
@@ -530,7 +758,8 @@ do so.  The one program on which Lean differs redeclares the name of a
 built-in combinator inside a cycle; it is a known defect of the port.
 With Avon supplied, the Python package's \NTESTS{} tests pass.
 
-All counts in this paper are under sharing.  Avon's \emph{copy}
+Counts in this paper are under sharing, except those of
+\S\ref{sec:six} and \S\ref{sec:cost}, which say otherwise.  Avon's \emph{copy}
 strategy, which reduces by substitution as the reference reducer does,
 reproduces the reference reducer's counts exactly on the
 self-interpreter's published runs; its test suite compares the two
@@ -652,7 +881,13 @@ quotient soundness.
   \item Both are forward simulations.  The compiled term can follow
   every source step; a source step may be matched by no target step, so
   divergence is not related, and nothing says the compiled term does
-  nothing else.
+  nothing else.  For one class of programs \texttt{lean-ski} does prove
+  the converse: four SKIjack source texts that implement interpreters
+  for the concatenative language Joy.  For these, a compiled run that
+  converges comes from a source run with the same outcome, and the
+  compiled program diverges exactly when the source program reaches no
+  outcome.  That proof uses the structure
+  of those programs; we have not extended it to SKIjack-0 in general.
   \item\FZEROLIMIT
   \item $P$ holds each member of a group in a normal form: its
   variables renumbered, and a self-recursive member's own name written
@@ -666,6 +901,71 @@ quotient soundness.
   \item They concern SKIjack-0.  Quotation, interpreters, fuel and the
   two checkers are outside them.
 \end{itemize}
+
+\section{What the pure target costs}\label{sec:cost}
+
+Every other self-hosting compiler to combinators that we know of
+extends the target (Table~\ref{tab:targets}).  We measured what leaving
+it bare costs in three places.
+
+\begin{table}[htb]
+\centering
+\caption{The targets of three self-hosting compilers to combinators.
+The columns for Lynn and MicroHs are from those systems' own
+descriptions
+\citep{LynnCompilerQuest,Augustsson2024}.}\label{tab:targets}
+\small
+\begin{tabular}{@{}p{1.0in}p{1.25in}p{1.25in}p{1.25in}@{}}
+\toprule
+ & SKIjack & Lynn & MicroHs \\
+\midrule
+combinators & $S$, $K$, $I$ & a larger fixed set & a larger fixed set \\
+numbers & unary, Scott-encoded & machine integers & machine integers \\
+primitive operations & none & arithmetic, comparison, input and output & arithmetic, comparison, input and output, foreign calls \\
+source language & declared types without parameters; functions polymorphic by inference & a growing subset of Haskell & Haskell 2010 with extensions \\
+runs on & any reducer of the three rules, with sharing & a virtual machine in C & a runtime in C \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Size.}  We compiled the source of \texttt{front0} a second
+time with two rules of \citet{Turner1979} added to the abstraction of
+\S\ref{sec:compilation}: one uses $B$ when the variable is absent from
+the function, the other $C$ when it is absent from the argument.  Its
+compiler, the term \texttt{front}, falls from 129{,}212 atoms to 55{,}990, and
+the 492 terms together from 1{,}426{,}597 to 630{,}523: a factor of 2.3
+for two more combinators.  The compiler of \texttt{front1} falls from
+4{,}238{,}765 atoms to 1{,}563{,}553, a factor of 2.7.  These terms were
+counted and not run; no SKIjack tool emits them.
+
+\paragraph{Steps.}  The benchmark suite of \S\ref{sec:six} holds the
+same functions abstracted into different sets, with step counts that
+do not depend on SKIjack.  On its 55 birds, the terms over $\{S,K,I\}$
+take 786 steps in all and those over $\{B,C,K,W\}$ take 310.  On 31
+Church-numeral computations, which include rows longer than those of
+Table~\ref{tab:six}, the totals are 119{,}094 and 69{,}223.  These
+counts are without sharing, and $\{B,C,K,W\}$ replaces $S$ where
+Turner's rules add $B$ and $C$ to it.  They indicate the effect only
+roughly: a factor of about 2.5 and of about 1.7.
+
+\paragraph{Numbers and memory.}  Unary numerals make comparison linear,
+so the front ends intern each identifier as a binary number built from
+constructors and keep their tables as tries.  Type inference still
+outgrows a plain reducer: on the source of \texttt{front1} it needs
+more than 12\,GB by the three rules alone, and the check of
+\S\ref{sec:front1} runs with native templates and data jets.  The full
+language's fixed point was thus not observed on a plain reducer of the
+three rules; only \texttt{front0}'s was.
+
+\paragraph{What it buys.}  Every claim in this paper is about the emitted
+term, and its semantics is three rules.  Two terms are equal when their trees are,
+so four implementations can be compared by hash with no notion of
+equivalence to agree on.  And the theorems of \S\ref{sec:semantics}
+are about reduction by those rules and nothing a runtime adds.
+We have not compared running time with either of the other systems,
+whose source languages differ too much from ours for the comparison to
+mean anything, and we make no claim that the trade is a good one for a
+compiler meant to be used.
 
 \section{Threats to validity}\label{sec:threats}
 
@@ -697,7 +997,7 @@ quotient soundness.
   the compilers.
   \item \emph{The language.}  Numerals are unary, a declared type has
   no parameters, and there is no library shared between programs.  We
-  make no performance claim.
+  make no performance claim; \S\ref{sec:cost} gives what we measured.
 \end{itemize}
 
 \section{Related work}\label{sec:related}
@@ -727,8 +1027,8 @@ compiler that translates to combinators, compiles itself, and ships its
 own combinator file so that a C compiler suffices to bootstrap it.
 Both target a combinator set chosen for speed, with machine integers
 and primitive operations in the runtime, and both compile a language
-far larger than ours.  SKIjack's target has no primitive at all, and we
-have not measured what that costs against either system.  Comparing a
+far larger than ours.  SKIjack's target has no primitive at all; \S\ref{sec:cost} measures
+what that costs, though not against either system.  Comparing a
 compiler's output on its own source with the compiler is the standard
 bootstrap check; \citet{Thompson1984} and \citet{Wheeler2005} ask what
 must be trusted for it to mean something, and CakeML
@@ -742,7 +1042,9 @@ SKIjack compiles to the three combinators alone, and its compiler, a
 term of that calculus, reproduces itself over two observed stages, for
 the subset and for the full language.  The evidence is equality of
 terms across four implementations, together with mechanized simulation
-theorems for the compilation scheme.  The next steps are
+theorems for the compilation scheme.  What the language adds to the
+calculus is declared: types, equations, and interpreters generated from
+both.  The next steps are
 \FZEROCONCL an implementation by another hand.
 
 \section*{Data availability statement}
@@ -756,8 +1058,13 @@ Table~\ref{tab:checks} are at
 \url{https://github.com/sigilante/lean-ski}.  The commits are those of
 \S\ref{sec:fixedpoint}.  The second-stage check
 (\texttt{checks/stage2.py}) and the other Lean comparisons
-(\texttt{checks/lean\_agree.py}, \texttt{checks/lean\_random.py}) are in
-this paper's repository.  The hand-built terms of \citet{Davis2027} are
+(\texttt{checks/lean\_agree.py}, \texttt{checks/lean\_random.py}), the
+six-combinator interpreter with its benchmark check
+(\texttt{checks/bckw/}, \texttt{checks/bckw\_bench.py}) and the size
+comparison (\texttt{checks/bc\_size.py}) are in this paper's
+repository; the benchmark suite is at
+\url{https://github.com/sigilante/combinator-benchmarks}, used at commit
+\texttt{66cba9b}.  The hand-built terms of \citet{Davis2027} are
 archived with that paper.
 
 \printbibliography
