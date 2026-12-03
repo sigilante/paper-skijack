@@ -1,0 +1,4 @@
+nat === Zero | Suc nat
+bool === Yes | No
+f = g
+g = f

@@ -1,0 +1,4 @@
+nat === Zero | Suc nat
+bool === Yes | No
+ev n = \od. od (ev n)
+od n = ev n
