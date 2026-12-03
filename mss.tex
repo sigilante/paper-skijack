@@ -79,7 +79,8 @@
 \newcommand{\LSK}{8484a46}
 \newcommand{\NTESTS}{1{,}860}
 \newcommand{\FZEROABS}{, under hypotheses that hold of both front ends'
-  own sources when a proved checker is run on them}
+  own sources when a proved checker is run on them as compiled code,
+  outside Lean's kernel}
 \newcommand{\FZEROLIMIT}{ The hypotheses of both are decided per program
   by checkers proved sound.  For a small program with a group the
   checkers are evaluated in Lean's kernel.  For the sources of
@@ -139,7 +140,7 @@ term of 129{,}212 atoms.  Given its own source as characters, that term
 returns the compiled term of each of its 492 definitions, equal by
 structural hash to those of a reference compiler in Python.  A larger
 front end for the full language, with both of its static checkers,
-reproduces itself in the same way, and the compiler it emits, run on
+reproduces itself by hash, and the compiler it emits, run on
 the same source, emits the same terms byte for byte.  Four
 implementations agree term for term.  One of them is a compiler in
 Lean, whose compilation scheme is proved to simulate the steps of a
@@ -171,7 +172,8 @@ lambda lifter and bracket abstractor) is written in SKIjack and
 compiled to a closed $SKI$ term, and that term \emph{reproduces
 itself}: given its own source, it returns for each of its own names a
 term equal, by structural hash, to the one the reference compiler
-emits.  Four implementations of the compilation agree term for term.
+emits.  Four implementations of the compilation agree term for term,
+with the one exception Table~\ref{tab:checks} records.
 And for the compilation scheme there are mechanized simulation theorems
 against a semantics of the source.  The third kind earned its place
 during the work: the implementation the theorems are about disagreed
@@ -408,8 +410,9 @@ the three rules alone.  Without help, the reduction of Stage~B on a
 program this large needs more than 12\,GB, so the check runs Avon with
 two native shortcuts: the templates of \S\ref{sec:compilation}, handed
 to the runtime so that it instantiates a supercombinator's body
-directly, and data jets, which dispatch constructors natively and hold
-numerals as machine words.  Avon checks each template against the term
+directly, and data jets (a \emph{jet} is native code that the runtime
+substitutes for a known term), which dispatch constructors natively and
+hold numerals as machine words.  Avon checks each template against the term
 it stands for before using it, and the templates for this run come
 from the Python compiler.  Every other check in this paper was run
 without these shortcuts, except the second stage below.
@@ -483,7 +486,7 @@ Lean, reference & 1{,}260 programs: corpus files in both spellings, whole and wi
 Table~\ref{tab:checks} lists the checks other than the fixed points;
 each is a script in the repositories, run at the commits of
 \S\ref{sec:fixedpoint}.  The \emph{corpus} is 22 programs: the
-self-interpreter and its variants, unary arithmetic, list operations, a
+self-interpreter of \citet{Davis2027} and its variants, unary arithmetic, list operations, a
 namespace with lookups, a digit parser and a small event-driven kernel.
 Four of them use forms not yet compiled, and every implementation must
 refuse those.  Six terms of the corpus are terms that
@@ -520,9 +523,10 @@ The specification note was silent on the case, the implementations
 resolved it the same wrong way, and no random program of
 Table~\ref{tab:checks} contains it.  Neither front end's source has
 such a binder, so both reproduced themselves before the correction and
-do so after it.  The four are corrected at the commit this paper
-describes, Lean needed no change, and every number here was measured
-after the correction.  Agreement among implementations with one author
+do so after it.  The reference compiler, \texttt{spec0},
+\texttt{front0} and \texttt{front1} are corrected at the commit this
+paper describes, Lean needed no change, and every number here was
+measured after the correction.  Agreement among implementations with one author
 missed the defect; a comparison made in order to state a theorem found
 it.
 
@@ -605,8 +609,8 @@ does, then $c_1' = c_1$.
 \end{quote}
 The correspondence requires that every name $P$ defines is defined
 alike in $P'$ or is a member of a group, that each group's equations
-in $P'$ are the ones described, and that a member's body does not use
-the variable reserved for the group.  Both theorems are checked by
+in $P'$ are the ones described, and that a member in $P$ names itself
+as a global and does not use the variable reserved for the group.  Both theorems are checked by
 Lean's kernel with no axioms beyond propositional extensionality and
 quotient soundness.
 
@@ -622,8 +626,10 @@ quotient soundness.
   as a global.  That this agrees with the member as the compiler lowers
   it, and as Theorem~1's semantics would step it, is not proved.
   \item They concern the Lean compiler, which the other three are
-  tested against (Table~\ref{tab:checks}) and not proved equal to, and
-  which is a port of the reference compiler by the same author.
+  tested against (Table~\ref{tab:checks}) and not proved equal to,
+  which differs from them on a program that redeclares a combinator's
+  name inside a cycle, and which is a port of the reference compiler by
+  the same author.
   \item They concern SKIjack-0.  Quotation, interpreters, fuel and the
   two checkers are outside them.
 \end{itemize}
@@ -732,8 +738,10 @@ SKIjack's grammar is given in Listing~\ref{lst:grammar}.  Newlines
 terminate a declaration and an equation, and are invisible inside
 brackets, a case block and a namespace literal.  SKIjack-0
 (\S\ref{sec:compilation}) is the part of it without \texttt{run},
-\texttt{sig}, \texttt{core} and \texttt{macro} declarations and without
-quotation, scry and namespace expressions.
+\texttt{sig}, \texttt{core} (a named group of equations, such as an
+interpreter) and \texttt{macro} declarations and without quotation,
+scry (a lookup of a path, made by an interpreter) and namespace
+expressions.
 
 \begin{lstlisting}[frame=none,
                    label=lst:grammar,
