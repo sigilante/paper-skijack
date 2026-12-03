@@ -1,3 +1,10 @@
+"""Lean's front end against skijack on edge programs of mutual recursion and on
+random SKIjack-0 programs (the generator of skijack's tests/test_spec0.py).
+
+    cd SKIJACK/python && PYTHONPATH=. python3 PAPER/checks/lean_random.py [N]
+
+FRONT below names lean-ski's built `front` executable.
+"""
 import sys, random, subprocess, tempfile, os
 sys.setrecursionlimit(10**6)
 sys.path.insert(0, 'tests'); sys.path.insert(0, '../paper/checks')

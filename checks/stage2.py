@@ -18,6 +18,10 @@ wrote.
 It also runs front0 as front1 emitted it, by plain graph reduction with no
 templates and no jets, on front0's own source.
 
+The ``skijack`` this imports is whichever Python finds first: set
+``PYTHONPATH`` to a checkout's ``python`` directory to check that checkout
+and not an installed release.
+
 Needs the ``skijack`` package (for the SKIT writer and the stage-1 term) and
 an Avon binary.
 """

@@ -119,7 +119,7 @@ operations beyond the three combinators.  This paper reports that its
 compiler is self-hosted, and says exactly what that was checked to mean.
 
 The compiler's front end is written in a subset of the language and
-compiles to one closed term of 128{,}793 atoms (occurrences of $S$,
+compiles to one closed term of 129{,}212 atoms (occurrences of $S$,
 $K$ and $I$).  Given its own source as characters, that term reduces
 to the compiled term of each of its 492 named definitions.  A reference
 compiler in Python compiles the same source, and the two terms for each
@@ -143,10 +143,10 @@ compiler's output on its own source is the compiled compiler, observed
 over two stages.  It does
 not show that the compiler is correct, all the implementations have
 one author, and the runs need a graph reducer with sharing.  Separately,
-a Lean development gives the subset a source semantics and proves, for
-the compilation without mutual recursion, that compiled terms simulate
-source steps; its compiler agrees with the others term for term,
-mutual recursion included.
+a Lean development gives the subset a source semantics and proves that
+the compilation scheme, mutual recursion included, simulates source
+steps; its compiler agrees with the others term for term, and the
+comparison exposed a miscompilation the others shared, now corrected.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -178,8 +178,9 @@ abstractor) is written in SKIjack and compiled to a closed $SKI$ term,
 and that term \emph{reproduces itself}: given its own source, it
 returns for each of its own names a term equal, by structural hash, to
 the one the reference compiler emits.  The main claim is agreement.
-Correctness against a semantics is proved for part of the language
-only (\S\ref{sec:semantics}).
+Correctness against a semantics is proved for the compilation scheme of
+the subset, under hypotheses not yet checked for the front ends
+themselves (\S\ref{sec:semantics}).
 
 \paragraph{Contributions.}
 \begin{enumerate}[nosep]
@@ -202,10 +203,11 @@ only (\S\ref{sec:semantics}).
   agrees with the reference compiler on the conformance corpus and
   on random programs, of which those drawn from the full language
   mostly test refusals (\S\ref{sec:front1}).
-  \item A source semantics for the subset and a mechanized simulation
-  theorem for its compilation without mutual recursion, with a fourth
-  implementation, in Lean, that agrees with the others term for term
-  (\S\ref{sec:semantics}).
+  \item A source semantics for the subset and mechanized simulation
+  theorems for its compilation scheme, mutual recursion included, with
+  a fourth implementation, in Lean, that agrees with the others term
+  for term; the comparison found, and we corrected, a miscompilation
+  the other three shared (\S\ref{sec:semantics}).
   \item An account of what these checks do and do not establish
   (\S\ref{sec:threats}).
 \end{enumerate}
@@ -634,8 +636,8 @@ SKIjack-0.  It is a program of 408 lines that
 declares 86 types (characters, tokens, syntax trees, templates,
 terms and the tables that hold them) and defines 492 names, of which
 one, \texttt{front}, is the compiler.  Compiled by the reference
-compiler, \texttt{front} is a closed term of 128{,}793 atoms, which the
-reference compiler builds with 35{,}565 distinct nodes.
+compiler, \texttt{front} is a closed term of 129{,}212 atoms, which the
+reference compiler builds with 35{,}569 distinct nodes.
 
 \paragraph{Input and output.}  \texttt{front} takes a program as a
 Scott list of characters, each character a datum
@@ -688,9 +690,10 @@ check script establishes this in two steps: it first confirms that the
 second Python implementation of \S\ref{sec:evaluation} and the
 reference compiler give every name of $P$ the same hash, and then
 compares the front end's output with the former.  The check passes.
-The reduction takes 307{,}654{,}424 contractions, and the script
-reports about fifteen seconds for it on a laptop.\footnote{Avon 0.1.0 at commit \texttt{6720ec6}, SKIjack 0.2.6
-at commit \texttt{ab14074}, on an Apple M4 Max.  The contraction count
+The reduction takes 308{,}071{,}185 contractions, and the script
+reports about fifteen seconds for it on a laptop.\footnote{Avon 0.1.0 at commit \texttt{6720ec6}, SKIjack at commit
+\texttt{42d5b04} (release 0.2.6 with the correction of
+\S\ref{sec:semantics}), on an Apple M4 Max.  The contraction count
 is Avon's own in its sharing mode and is not a count on the reference
 reducer.}
 
@@ -703,7 +706,7 @@ This check reads hashes and does not rebuild the emitted term;
 
 A second front end, \texttt{front1}, extends \texttt{front0} to the
 full language.  It is 1{,}660 lines, declares 186 types and defines
-1{,}547 names, and its compiler is a closed term of 4{,}238{,}346
+1{,}547 names, and its compiler is a closed term of 4{,}238{,}765
 atoms.  It is still a SKIjack-0 program.  It compiles the remaining
 forms of the full language: cores, macros and signatures; generates interpreters from
 type declarations as \S\ref{sec:interpreters} describes; compiles
@@ -717,8 +720,8 @@ closed $SKI$ term.
 differences.  Applied to its own source, the term the reference
 compiler gives it returns the term of each of its 1{,}547 names, equal
 by hash to the reference compiler's (compared directly, and as a set of
-names rather than in order), in 412{,}283{,}771 contractions; the
-script reports 43 seconds for the reduction.  But this run does not use
+names rather than in order), in 412{,}397{,}296 contractions; the
+script reports 45 seconds for the reduction.  But this run does not use
 the three rules alone.  Without help, the reduction of Stage~B on a
 program this large needs more than 12\,GB, so the check runs Avon with
 two of its native accelerations: the templates of
@@ -748,15 +751,15 @@ in the same order with the same hashes, and the files of emitted terms
 and of emitted templates are identical byte for byte.  Between the
 stages a script converts the node list into the runtime's container
 format; no compiler runs in Python after stage 1.  Stage 1 takes
-568{,}289{,}971 contractions and stage 2 569{,}968{,}009, more than the
+568{,}404{,}396 contractions and stage 2 570{,}082{,}477, more than the
 count of \S\ref{sec:front1} because emitting the templates forces
 them; each takes about seventeen seconds.
 
 The same emitted \texttt{front1} compiles the source of
-\texttt{front0} (40{,}048{,}906 contractions), and the \texttt{front0}
+\texttt{front0} (40{,}070{,}464 contractions), and the \texttt{front0}
 it emits, loaded and run on its own source by graph reduction with no
 templates and no jets, returns its 492 names with the hashes of
-\S\ref{sec:fixedpoint}, in the same 307{,}654{,}424 contractions.
+\S\ref{sec:fixedpoint}, in the same 308{,}071{,}185 contractions.
 
 So the chain from the first compiled \texttt{front1} onward is closed:
 the compiler it emits, with the templates it emits, emits itself.  What
@@ -782,9 +785,9 @@ implementations & programs & result \\
 \midrule
 front0, reference, spec0 & the source of front0 (492 names) & equal, by hash \\
 spec0, reference & 1{,}000 random SKIjack-0 programs; the corpus programs in the subset & equal terms \\
-front0, spec0 & 200 random SKIjack-0 programs; 69 programs at the edges of the subset & equal by hash; same refusals \\
+front0, spec0 & 200 random SKIjack-0 programs; 71 programs at the edges of the subset & equal by hash; same refusals \\
 front1, reference & the 22 corpus programs & 18 equal by hash; 4 refused by both, same class \\
-front1, reference & 492 edge programs & same terms or same refusal \\
+front1, reference & 494 edge programs & same terms or same refusal \\
 front1, reference & 200 random SKIjack-0 programs & equal by hash \\
 front1, reference & 200 random full-language programs & agree; the reference accepts 2 \\
 front1, reference & 200 random typed programs & agree; the reference accepts 180 \\
@@ -838,9 +841,7 @@ term back; both checkers leave the emitted terms unchanged; every
 emitted term is closed over $\{S,K,I\}$.  Where a test reads a value
 out of a compiled term, it applies the term to fresh marker atoms and
 observes which comes back, and never inspects combinator syntax.  At
-the commit above, 1{,}224 tests pass without a runtime present and 603
-that need one are skipped; with Avon supplied, the two test files for
-the self-hosted front ends pass in full (756 tests).
+the commit above, with Avon supplied, all 1{,}832 tests pass.
 
 \subsection{The runtime}\label{sec:runtime}
 
@@ -973,14 +974,60 @@ Four limits of the statement matter.
   \item Its hypothesis is checked per program, as just said, and for no
   program of this paper's corpus.
   \item It covers constructors, cases, lifted lambdas, and equations
-  that are not recursive or recur through themselves.  It does not
-  cover groups of mutually recursive equations, which the compiler ties
-  through one fixed point (\S\ref{sec:compilation}).  \texttt{front0}
-  has twelve such groups, so the theorem does not yet apply to the
-  front end as a program.
+  that are not recursive or recur through themselves.  Groups of
+  mutually recursive equations, of which \texttt{front0} has twelve,
+  need the second theorem below.
   \item It is about level 0.  Quotation, interpreters, fuel and the two
   checkers are outside it.
 \end{itemize}
+
+\subsection{Mutual recursion}
+
+The compiler ties a group of mutually recursive equations through one
+fixed point (\S\ref{sec:compilation}).  That construction is itself a
+program: the picks, the selectors, the tuple, each member's code taking
+the group as a parameter, and the generator are ordinary equations, and
+the group is the one self-recursive equation
+$\mathit{grp} = \mathit{gen}\;\mathit{grp}$, which the scheme for
+self-recursion compiles to $Y\,\mathit{gen}$.  The Lean compiler now
+compiles a group in exactly this way, by replacing it with those
+equations and compiling them as it compiles any others.  So a program
+$P$ with groups has the compiled terms of a program $P'$ without them,
+and the simulation theorem already applies to $P'$.
+
+What remains is to relate $P$ to $P'$, and that is a statement about
+the source semantics alone.  In $P$ each member is an equation whose
+body names the members, itself included, as globals, so $\to_P$ is
+mutual recursion by name and says nothing of tuples.  A relation
+$c \approx c'$ lets a member's name stand for itself or for its
+projection from the group, and a closure made in a member's body for
+the closure over the rewritten body; it is the identity on terms built
+from constructors.
+
+\begin{quote}
+\textbf{Groups} (\texttt{simulation\_groups}).  Let $P'$ be $P$ with
+each group replaced by its equations, and let the compiled globals
+satisfy the compiler's equations for $P'$.  If $c \to_P^{*} c_1$,
+$c \approx c'$ and $c' \sim t$, then there are $c_1'$ and $t'$ with
+$t \twoheadrightarrow_w t'$, $c_1 \approx c_1'$ and $c_1' \sim t'$.
+\end{quote}
+This too is checked by the kernel with the same two axioms.  Its proof
+follows a member's projection through one unrolling of the group, the
+tuple and the pick, to the member's code, in six source steps.
+
+The limits of the first theorem carry over, and three are added.  The
+correspondence between $P$ and $P'$ is a stated hypothesis that
+describes the equations the Lean compiler emits; that it holds of the
+compiler's output for a given source file is not yet established, for
+\texttt{front0} or any other.  The program $P$ holds each member in a
+normal form in which a self-recursive member names itself as a global;
+that this agrees with the member as the first theorem's semantics
+would step it is not proved.  And the consequence one wants for data,
+that a run of $P$ to a datum gives a reduction of the compiled term to
+that datum's Scott term, follows from $\approx$ being the identity on
+data but is not stated as a lemma.  The theorem is therefore about the
+compilation scheme for mutual recursion, and not yet about a
+particular compiled program.
 
 \subsection{The Lean compiler and the others}
 
@@ -989,13 +1036,10 @@ the Python or the SKIjack ones.  The link to them is again agreement of
 terms.  \texttt{lean-ski}'s compiler is a port of the reference
 compiler, for the full language with both checkers, held to it by a
 differential test; before this paper it refused mutual recursion.  We
-added mutual recursion to it, as the construction of
-\S\ref{sec:compilation}, and compared its output with the reference
-compiler's as whole terms, not hashes (Table~\ref{tab:lean}).  The Lean
-function was run as native code compiled from Lean, which is weaker
-than evaluation in Lean's kernel.  The mutual-recursion code is
-definitions only, with no theorem about it yet, and at the time of
-writing it is on a branch that has not been reviewed.
+added mutual recursion to it as just described, and compared its output
+with the reference compiler's as whole terms, not hashes
+(Table~\ref{tab:lean}).  The Lean function was run as native code
+compiled from Lean, which is weaker than evaluation in Lean's kernel.
 
 \begin{table}[htb]
 \centering
@@ -1009,7 +1053,7 @@ programs & result \\
 the source of front0 & 492 of 492 terms identical \\
 the source of front1 & 1{,}547 of 1{,}547 terms identical \\
 1{,}000 random SKIjack-0 programs, 157 with a mutually recursive group & all terms identical \\
-9 programs at the edges of mutual recursion & 8 identical, 1 refused by both \\
+46 programs at the edges of mutual recursion & 45 agree (35 identical, 10 refused by both); 1 differs, on a redeclared combinator name, a known defect of the Lean port \\
 \texttt{lean-ski}'s differential suite: 1{,}260 programs in both spellings, each file as written and with each line deleted in turn & compilation, every term and the checkers' verdicts agree \\
 \bottomrule
 \end{tabular}
@@ -1026,21 +1070,23 @@ The three equations form one group, and the binder of \texttt{g} has
 the name of a member of it.  The reference compiler, \texttt{spec0}
 and \texttt{front0} all compile the \texttt{f} in the body of
 \texttt{g} as the group's member and not as the binder, so
-\texttt{g} ignores its argument: \texttt{f 3} runs out of fuel, and
-with the binder renamed it returns 2.  The Lean compiler binds
-lexically.  The specification note is silent on the case, the three
-implementations resolve it the same wrong way, and none of the random
+\texttt{g} ignored its argument: \texttt{f 3} ran out of fuel, and
+with the binder renamed it returned 2.  The Lean compiler binds
+lexically.  The specification note was silent on the case, the three
+implementations resolved it the same wrong way, and none of the random
 programs of Tables~\ref{tab:checks} and~\ref{tab:lean} contains it.
-The fixed points are unaffected, since neither front end's source has
-such a binder, but the episode is a fair measure of what agreement
-among implementations with one author is worth, and of what a second
-kind of evidence adds.  The defect is open at the commit this paper
-describes.
+Neither front end's source has such a binder, so the fixed points held
+before the correction as they do after it.  The episode is a fair
+measure of what agreement among implementations with one author is
+worth, and of what a second kind of evidence adds.  All four
+implementations are corrected at the commit this paper describes, and
+every number in the paper was measured after the correction.
 
-So the chain of evidence for SKIjack-0 without mutual recursion is:
-the source semantics; the simulation theorem for the Lean compiler; and
-term-for-term agreement of the Lean compiler with the three others.
-For mutual recursion only the last link exists.
+So the chain of evidence for SKIjack-0 is: the source semantics; the
+two simulation theorems for the Lean compiler's scheme, with the
+hypotheses that tie them to a given program not yet discharged for the
+front ends; and term-for-term agreement of the Lean compiler with the
+three others.
 
 \section{What the checks establish}\label{sec:threats}
 
@@ -1060,11 +1106,11 @@ compiler on the corpus, on random programs and on its own source.
   \item \emph{Correctness.}  A fixed point is not a proof.  A compiler
   that miscompiles consistently reproduces itself as readily as a
   correct one, and implementations of one specification inherit its
-  errors.  The simulation theorem of \S\ref{sec:semantics} relates the
-  emitted terms to a semantics of the source, but only for the fragment
-  without mutual recursion, only as a forward simulation, and only for
-  the Lean compiler, which the others are tested against and not proved
-  equal to.
+  errors.  The simulation theorems of \S\ref{sec:semantics} relate the
+  compilation scheme to a semantics of the source, but only as forward
+  simulations, with hypotheses not yet discharged for the front ends'
+  own sources, and only for the Lean compiler, which the others are
+  tested against and not proved equal to.
   \item \emph{Independence.}  All three implementations have one
   author, \texttt{spec0} was written from a note that was written
   after the reference compiler, and the two Python implementations share a
@@ -1176,19 +1222,19 @@ front ends do so: one for
 the subset they are both written in, of 492 names, and one for the full
 language with its two static checkers, of 1{,}547.  The evidence that
 the compilation is what its specification says is an equality of terms
-between those terms' output and other implementations.  For the subset
-without mutual recursion a mechanized simulation theorem relates the
-compilation to a semantics of the source.  The plain next steps are to
-extend that theorem to mutual recursion, so that it covers the front
-ends themselves, and an implementation by another hand.
+between those terms' output and other implementations.  Mechanized
+simulation theorems relate the compilation scheme of the subset to a
+semantics of the source.  The plain next steps are to discharge those
+theorems' hypotheses for the front ends' own sources, so that they
+cover the compiled compiler itself, and an implementation by another
+hand.
 
 \section*{Data availability statement}
 
 The language specification, the reference implementation, the two
 self-hosted front ends, the corpus and the checks of
 Table~\ref{tab:checks} are at
-\url{https://github.com/sigilante/skijack} (version 0.2.6, commit
-\texttt{ab14074}).  The runtime is at
+\url{https://github.com/sigilante/skijack} (commit \texttt{42d5b04}).  The runtime is at
 \url{https://github.com/sigilante/avon} (commit \texttt{6720ec6}).  The
 hand-built terms of \citet{Davis2027} are archived with that paper.
 The second-stage check of \S\ref{sec:stage2} is the script

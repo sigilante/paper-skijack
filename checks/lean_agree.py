@@ -3,6 +3,10 @@
 
     python3 checks/lean_agree.py --front /path/to/lean-ski/.lake/build/bin/front FILE...
 
+The ``skijack`` this imports is whichever Python finds first: set
+``PYTHONPATH`` to a checkout's ``python`` directory to check that checkout
+and not an installed release.
+
 `front FILE ascii` (lean-ski `bench/Front.lean`) prints every name and its
 term in prefix form, as the Lean function `Front.compileWith` computes it
 in compiled code.  This script compiles FILE with `skijack` (checking on)
