@@ -141,8 +141,12 @@ for term, and state what the fixed point establishes and what it does
 not.  It shows that three implementations agree, and that the compiled
 compiler's output on its own source is the compiled compiler, observed
 over two stages.  It does
-not show that the compiler is correct, all three implementations have
-one author, and the runs need a graph reducer with sharing.
+not show that the compiler is correct, all the implementations have
+one author, and the runs need a graph reducer with sharing.  Separately,
+a Lean development gives the subset a source semantics and proves, for
+the compilation without mutual recursion, that compiled terms simulate
+source steps; its compiler agrees with the others term for term,
+mutual recursion included.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -173,8 +177,9 @@ compiler's front end (lexer, parser, lambda lifter and bracket
 abstractor) is written in SKIjack and compiled to a closed $SKI$ term,
 and that term \emph{reproduces itself}: given its own source, it
 returns for each of its own names a term equal, by structural hash, to
-the one the reference compiler emits.  We claim agreement, not
-correctness.
+the one the reference compiler emits.  The main claim is agreement.
+Correctness against a semantics is proved for part of the language
+only (\S\ref{sec:semantics}).
 
 \paragraph{Contributions.}
 \begin{enumerate}[nosep]
@@ -197,6 +202,10 @@ correctness.
   agrees with the reference compiler on the conformance corpus and
   on random programs, of which those drawn from the full language
   mostly test refusals (\S\ref{sec:front1}).
+  \item A source semantics for the subset and a mechanized simulation
+  theorem for its compilation without mutual recursion, with a fourth
+  implementation, in Lean, that agrees with the others term for term
+  (\S\ref{sec:semantics}).
   \item An account of what these checks do and do not establish
   (\S\ref{sec:threats}).
 \end{enumerate}
@@ -886,6 +895,119 @@ name.  We note this as the use the predictability of
 \S\ref{sec:compilation} is put to, and leave its evaluation to other
 work.
 
+\section{Semantics and correctness}\label{sec:semantics}
+
+Agreement between compilers says nothing about whether the terms they
+agree on mean what the source says.  For part of the language that
+question has a mechanized answer, in the Lean~4 development
+\texttt{lean-ski} \citep{LeanSki}, which contains a fourth
+implementation of the compiler, a semantics for the source, and a proof
+that relates the two.
+
+\subsection{The source semantics}
+
+A program $P$ maps each global name to a constructor or to an equation
+in the lowered form of \S\ref{sec:compilation}: cases already turned
+into applications, binders numbered.  Closed source terms are
+\[
+c \;::=\; \mathit{const}\;t \;\mid\; n \;\mid\;
+\mathit{clo}\;(\vec p,\,b,\,\rho) \;\mid\; c\;c
+\]
+an opaque closed $SKI$ term, a global name, a closure (a chain of
+lambdas with parameters $\vec p$ and body $b$ in an environment $\rho$)
+and application.  One step $c \to_P c'$ is any of:
+\begin{description}[nosep,leftmargin=1.2em]
+  \item[$\beta$] a closure applied to as many arguments as it has
+  parameters steps to its body, instantiated with the parameters bound;
+  \item[$\delta$] the name of an equation, applied to as many arguments
+  as the equation has binders, steps to the equation's body so
+  instantiated; if the equation is recursive, its own name in the body
+  stands for the equation again;
+  \item[case] the name of the $j$th constructor of an $m$-constructor
+  type, applied to its fields and then to $m$ continuations, steps to
+  the $j$th continuation applied to the fields;
+  \item[context] a step in the function or the argument of an
+  application.
+\end{description}
+A closure or an equation applied to fewer arguments than it takes does
+not step.  This matches the target: a lifted lambda chain is one
+combinator, which reduces only with all its arguments.  The semantics
+is call-by-name and has no values distinct from terms.
+
+\subsection{The theorem}
+
+A relation $c \sim t$ says that the $SKI$ term $t$ is a compiled form
+of the source term $c$: a global is related to its compiled term, an
+application to the application of related terms, a closure to its
+lifted and abstracted lambda chain closed by terms related to its
+environment, and a recursive equation also to each unrolling of its
+fixed point.
+
+\begin{quote}
+\textbf{Simulation} (\texttt{simulation\_steps}).  Let the compiled
+globals be what the compiler gives for $P$.  If $c \to_P^{*} c'$ and
+$c \sim t$, then there is a $t'$ with $t \twoheadrightarrow_w t'$ and
+$c' \sim t'$.
+\end{quote}
+Here $\twoheadrightarrow_w$ is weak reduction of $S$, $K$ and $I$.
+The proof is checked by Lean's kernel and uses no axioms beyond
+propositional extensionality and quotient soundness.  Its core is the
+lemma that the abstraction of \S\ref{sec:compilation}, applied to
+arguments, weakly reduces to the body with the arguments substituted.
+
+Three limits of the statement matter.
+\begin{itemize}[nosep]
+  \item It is a forward simulation.  It shows that the compiled term
+  can follow every source step; it does not, as stated, relate
+  divergence, or show that the compiled term does nothing else.
+  \item It covers constructors, cases, lifted lambdas, and equations
+  that are not recursive or recur through themselves.  It does not
+  cover groups of mutually recursive equations, which the compiler ties
+  through one fixed point (\S\ref{sec:compilation}).  \texttt{front0}
+  has twelve such groups, so the theorem does not yet apply to the
+  front end as a program.
+  \item It is about level 0.  Quotation, interpreters, fuel and the two
+  checkers are outside it.
+\end{itemize}
+
+\subsection{The Lean compiler and the others}
+
+The theorem is about a compilation function written in Lean, not about
+the Python or the SKIjack ones.  The link to them is again agreement of
+terms.  \texttt{lean-ski}'s compiler is a port of the reference
+compiler, for the full language with both checkers, held to it by a
+differential test; before this paper it refused mutual recursion.  We
+added mutual recursion to it, as the construction of
+\S\ref{sec:compilation}, and compared its output with the reference
+compiler's as whole terms, not hashes (Table~\ref{tab:lean}).  The Lean
+function was run as native code compiled from Lean, which is weaker
+than evaluation in Lean's kernel.  The mutual-recursion code is
+definitions only, with no theorem about it yet, and at the time of
+writing it is on a branch that has not been reviewed.
+
+\begin{table}[htb]
+\centering
+\caption{The Lean compiler against the reference compiler.  A term is
+compared in full.}\label{tab:lean}
+\small
+\begin{tabular}{@{}p{2.9in}p{1.9in}@{}}
+\toprule
+programs & result \\
+\midrule
+the source of front0 & 492 of 492 terms identical \\
+the source of front1 & 1{,}547 of 1{,}547 terms identical \\
+1{,}000 random SKIjack-0 programs, 157 with a mutually recursive group & all terms identical \\
+9 programs at the edges of mutual recursion & 8 identical, 1 refused by both \\
+\texttt{lean-ski}'s differential suite: 1{,}260 programs in both spellings, each file as written and with each line deleted in turn & compilation, every term and the checkers' verdicts agree \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+So the chain of evidence for SKIjack-0 without mutual recursion is:
+the source semantics; the simulation theorem for the Lean compiler; and
+term-for-term agreement of the Lean compiler with the three others.
+For mutual recursion only the last link exists.
+
 \section{What the checks establish}\label{sec:threats}
 
 \paragraph{What they establish.}  Three implementations of the
@@ -903,10 +1025,12 @@ compiler on the corpus, on random programs and on its own source.
 \begin{itemize}[nosep]
   \item \emph{Correctness.}  A fixed point is not a proof.  A compiler
   that miscompiles consistently reproduces itself as readily as a
-  correct one, and three implementations of one specification inherit
-  its errors.  Nothing here relates the emitted terms to a semantics of
-  the source language; the paper gives none beyond the compilation
-  itself.
+  correct one, and implementations of one specification inherit its
+  errors.  The simulation theorem of \S\ref{sec:semantics} relates the
+  emitted terms to a semantics of the source, but only for the fragment
+  without mutual recursion, only as a forward simulation, and only for
+  the Lean compiler, which the others are tested against and not proved
+  equal to.
   \item \emph{Independence.}  All three implementations have one
   author, \texttt{spec0} was written from a note that was written
   after the reference compiler, and the two Python implementations share a
@@ -1018,11 +1142,11 @@ front ends do so: one for
 the subset they are both written in, of 492 names, and one for the full
 language with its two static checkers, of 1{,}547.  The evidence that
 the compilation is what its specification says is an equality of terms
-between those terms' output and other implementations.  The evidence does not
-reach correctness against a semantics, and the plain next steps are the
-ones \S\ref{sec:threats} names: an implementation by another hand, and
-a formal statement of the source language against which the emitted
-terms can be judged.
+between those terms' output and other implementations.  For the subset
+without mutual recursion a mechanized simulation theorem relates the
+compilation to a semantics of the source.  The plain next steps are to
+extend that theorem to mutual recursion, so that it covers the front
+ends themselves, and an implementation by another hand.
 
 \section*{Data availability statement}
 
