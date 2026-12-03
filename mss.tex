@@ -932,20 +932,25 @@ and application.  One step $c \to_P c'$ is any of:
 A closure or an equation applied to fewer arguments than it takes does
 not step.  This matches the target: a lifted lambda chain is one
 combinator, which reduces only with all its arguments.  The semantics
-is call-by-name and has no values distinct from terms.
+fixes no order: any redex outside a closure may step, and arguments are
+passed unevaluated, so there are no values distinct from terms.
 
 \subsection{The theorem}
 
 A relation $c \sim t$ says that the $SKI$ term $t$ is a compiled form
-of the source term $c$: a global is related to its compiled term, an
-application to the application of related terms, a closure to its
-lifted and abstracted lambda chain closed by terms related to its
-environment, and a recursive equation also to each unrolling of its
-fixed point.
+of the source term $c$: an opaque term is related to itself, a global
+to its compiled term, an application to the application of related
+terms, and a closure to its lifted and abstracted lambda chain closed
+by terms related to its environment.  The name of a recursive equation
+is also related to the self-reference that $Y$ produces when it
+unrolls, which is not the equation's compiled term but behaves as it
+does.
 
 \begin{quote}
 \textbf{Simulation} (\texttt{simulation\_steps}).  Let the compiled
-globals be what the compiler gives for $P$.  If $c \to_P^{*} c'$ and
+globals satisfy the compiler's equations for $P$: each constructor's
+term is its Scott term, and each equation's term is its body compiled
+with the globals it names.  If $c \to_P^{*} c'$ and
 $c \sim t$, then there is a $t'$ with $t \twoheadrightarrow_w t'$ and
 $c' \sim t'$.
 \end{quote}
@@ -954,12 +959,19 @@ The proof is checked by Lean's kernel and uses no axioms beyond
 propositional extensionality and quotient soundness.  Its core is the
 lemma that the abstraction of \S\ref{sec:compilation}, applied to
 arguments, weakly reduces to the body with the arguments substituted.
+That the Lean compiler's output satisfies the hypothesis is checked by
+kernel evaluation for four source files in \texttt{lean-ski}; it is not
+proved for every program.
 
-Three limits of the statement matter.
+Four limits of the statement matter.
 \begin{itemize}[nosep]
   \item It is a forward simulation.  It shows that the compiled term
-  can follow every source step; it does not, as stated, relate
-  divergence, or show that the compiled term does nothing else.
+  can follow every source step.  A source step may be matched by no
+  target step, so a diverging source run need not give a diverging
+  compiled run, and the theorem does not show that the compiled term
+  does nothing else.
+  \item Its hypothesis is checked per program, as just said, and for no
+  program of this paper's corpus.
   \item It covers constructors, cases, lifted lambdas, and equations
   that are not recursive or recur through themselves.  It does not
   cover groups of mutually recursive equations, which the compiler ties
@@ -1002,6 +1014,28 @@ the source of front1 & 1{,}547 of 1{,}547 terms identical \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\paragraph{A miscompilation the comparison found.}  The Lean compiler's
+review turned up a program on which it and the other three differ:
+\begin{quote}\ttfamily
+f x = g x\\
+g f = h f\\
+h y = y |> \{ Zero (Suc (Suc Zero)) ; Suc k (f k) \}
+\end{quote}
+The three equations form one group, and the binder of \texttt{g} has
+the name of a member of it.  The reference compiler, \texttt{spec0}
+and \texttt{front0} all compile the \texttt{f} in the body of
+\texttt{g} as the group's member and not as the binder, so
+\texttt{g} ignores its argument: \texttt{f 3} runs out of fuel, and
+with the binder renamed it returns 2.  The Lean compiler binds
+lexically.  The specification note is silent on the case, the three
+implementations resolve it the same wrong way, and none of the random
+programs of Tables~\ref{tab:checks} and~\ref{tab:lean} contains it.
+The fixed points are unaffected, since neither front end's source has
+such a binder, but the episode is a fair measure of what agreement
+among implementations with one author is worth, and of what a second
+kind of evidence adds.  The defect is open at the commit this paper
+describes.
 
 So the chain of evidence for SKIjack-0 without mutual recursion is:
 the source semantics; the simulation theorem for the Lean compiler; and
@@ -1158,7 +1192,11 @@ Table~\ref{tab:checks} are at
 \url{https://github.com/sigilante/avon} (commit \texttt{6720ec6}).  The
 hand-built terms of \citet{Davis2027} are archived with that paper.
 The second-stage check of \S\ref{sec:stage2} is the script
-\texttt{checks/stage2.py} in this paper's repository.
+\texttt{checks/stage2.py} in this paper's repository.  The Lean
+development is at \url{https://github.com/sigilante/lean-ski}; the
+comparisons of Table~\ref{tab:lean} are \texttt{checks/lean\_agree.py}
+and \texttt{checks/lean\_random.py} here and
+\texttt{scripts/differential.py} there.
 
 \printbibliography
 
