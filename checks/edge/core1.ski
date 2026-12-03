@@ -1,0 +1,6 @@
+nat === Zero | Suc nat
+bool === Yes | No
+m r := {
+ev n = n |> { Zero Yes ; Suc k (od k) }
+od n = n |> { Zero (r No) ; Suc k (ev k) }
+}

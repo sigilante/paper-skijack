@@ -1,0 +1,6 @@
+nat === Zero | Suc nat
+bool === Yes | No
+a n = n |> { Zero Yes ; Suc k (b k) }
+b n = n |> { Zero No ; Suc k (c k) }
+c n = n |> { Zero Yes ; Suc k (a k) }
+d := [a b c]

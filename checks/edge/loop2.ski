@@ -1,0 +1,5 @@
+nat === Zero | Suc nat
+m := {
+loop n = n |> { Zero Zero ; Suc k (loop k) }
+}
+f := m

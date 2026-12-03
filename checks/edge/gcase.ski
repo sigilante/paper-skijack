@@ -1,0 +1,4 @@
+nat === Zero | Suc nat
+bool === Yes | No
+f n = n |> { Zero (g Zero) ; Suc f (f Zero) }
+g n = f n

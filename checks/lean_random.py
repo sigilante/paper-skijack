@@ -3,7 +3,10 @@ random SKIjack-0 programs (the generator of skijack's tests/test_spec0.py).
 
     cd SKIJACK/python && PYTHONPATH=. python3 PAPER/checks/lean_random.py [N]
 
-FRONT below names lean-ski's built `front` executable.
+FRONT below names lean-ski's built `front` executable.  The files of
+edge/ are the programs the review of lean-ski's mutual recursion wrote;
+birds.ski is expected to differ (a redeclared combinator name in a cycle,
+a known defect of the Lean port).
 """
 import sys, random, subprocess, tempfile, os
 sys.setrecursionlimit(10**6)
@@ -46,6 +49,15 @@ for name, src in EDGES.items():
         bad += 1
         if a and b: print('   ', sorted(set(a)^set(b))[:6], [k for k in a if k in b and a[k]!=b[k]][:6])
         else: print('   lean', a is None, 'py', b is None)
+import glob
+ident = refuse = 0
+for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'edge', '*.ski'))):
+    src = open(f).read(); a, b = lean(src), py(src)
+    if a == b:
+        ident += a is not None; refuse += a is None
+    else:
+        bad += 1; print('edge file DIFFERS:', os.path.basename(f))
+print(f"edge files: {ident} identical, {refuse} refused by both")
 rng = random.Random(20260928); groups = same = refused = 0
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
 for i in range(N):

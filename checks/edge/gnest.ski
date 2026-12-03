@@ -1,0 +1,4 @@
+nat === Zero | Suc nat
+bool === Yes | No
+f a b = \x. \y. (\z. g b z a) x
+g p q r = f r p q

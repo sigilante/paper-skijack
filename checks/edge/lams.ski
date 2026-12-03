@@ -1,0 +1,4 @@
+nat === Zero | Suc nat
+bool === Yes | No
+ev n = \z. n |> { Zero z ; Suc k (od k z) }
+od n = \z. n |> { Zero z ; Suc k (ev k z) }

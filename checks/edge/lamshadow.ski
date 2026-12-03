@@ -1,0 +1,5 @@
+nat === Zero | Suc nat
+bool === Yes | No
+f x = \g. g (h x)
+h y = f y
+g z = z

@@ -1,0 +1,6 @@
+term === S | K | I | App term term
+nat === Zero | Suc nat
+maybe === Nothing | Just term
+prog := <K I>
+ev n = n |> { Zero prog ; Suc k (od k) }
+od n = n |> { Zero prog ; Suc k (ev k) }

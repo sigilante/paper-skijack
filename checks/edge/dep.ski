@@ -1,0 +1,6 @@
+nat === Zero | Suc nat
+bool === Yes | No
+f n = n |> { Zero (p Zero) ; Suc k (g k) }
+g n = f n
+p n = n |> { Zero Zero ; Suc k (q k) }
+q n = p n
