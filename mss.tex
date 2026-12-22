@@ -1132,9 +1132,10 @@ and little else.  The compiler expands a quotation.  A quotation has no
 escape, and no computed code is spliced into the program.  An
 interpreter that is a term of the same program runs quoted code under a
 budget; SKIjack has no primitive that runs code.  In one respect
-SKIjack offers more.  Code in MetaML is opaque, to be spliced or run; a
+SKIjack offers more than MetaML.  Code in MetaML is opaque, to be spliced or run; a
 SKIjack quotation is a value of a declared data type, and a program
-takes it apart by case analysis or builds another.  In another it offers less.  Stage~B
+takes it apart by case analysis or builds another.  Template Haskell
+likewise represents code by an algebraic data type.  In another respect SKIjack offers less than either.  Stage~B
 gives every quotation one type, that of object terms, whatever
 the quoted term computes, so it offers none of the guarantees for which
 multi-stage type systems were designed.
