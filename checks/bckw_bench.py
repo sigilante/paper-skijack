@@ -59,7 +59,7 @@ from skijack.run import _fresh_env  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 PROGRAM = HERE / "bckw" / "sixbirds.ascii.ski"
-COMBINATORS = ("S", "K", "I", "B", "C", "W")
+BIRDS = ("S", "K", "I", "B", "C", "W")   # the suite's combinators
 INERT = tuple(f"V{i}" for i in range(7))
 
 
@@ -136,10 +136,11 @@ def church(n: int):
 class Machine:
     """The compiled interpreter and the means to run it on a plain term."""
 
-    def __init__(self):
-        exp = skijack.compile(PROGRAM.read_text(), "ascii")
+    def __init__(self, program: pathlib.Path = PROGRAM, core: str = "six"):
+        exp = skijack.compile(program.read_text(), "ascii")
         self.exp = exp
-        self.interp = exp.terms["six"]
+        self.core = core
+        self.interp = exp.terms[core]
         self.obj = exp.object_type
         self.enc = Encoder(self.obj, exp.term)
         self.ctors = [c.name for c in self.obj.decl.ctors]
@@ -247,11 +248,11 @@ class Machine:
 
 # ------------------------------------------------------------------ rows
 
-def rows(corpus: pathlib.Path):
+def rows(corpus: pathlib.Path, bases=("ski", "sk", "bckw")):
     for fam in "ABC":
         for line in (corpus / f"{fam}.jsonl").read_text().splitlines():
             r = json.loads(line)
-            if r["basis"] in ("ski", "sk", "bckw") and r.get("term"):
+            if r["basis"] in bases and r.get("term"):
                 yield r
 
 
@@ -262,13 +263,23 @@ def main() -> int:
                     help="skip rows the corpus says need more object steps")
     ap.add_argument("--cap", type=int, default=200_000_000,
                     help="host contraction cap for one run")
+    ap.add_argument("--program", type=pathlib.Path, default=PROGRAM,
+                    help="the declared interpreter (default: six combinators)")
+    ap.add_argument("--core", default="six", help="the interpreter's name")
+    ap.add_argument("--bases", default="ski,sk,bckw",
+                    help="which of the suite's bases to take rows from")
+    ap.add_argument("--names", default="",
+                    help="the program's names for the suite's combinators, "
+                         "as B=Bluebird,K=Kestrel")
     ap.add_argument("--only", help="run only ids containing this")
     ap.add_argument("--tsv", type=pathlib.Path, help="write one line per row")
     a = ap.parse_args()
 
     print(f"skijack from {pathlib.Path(skijack.__file__).parent}")
-    m = Machine()
-    print(f"the interpreter: {m.exp.sizes['six']:,} atoms, "
+    m = Machine(a.program, a.core)
+    names = dict(x.split("=") for x in a.names.split(",") if x)
+    have = [b for b in BIRDS if names.get(b, b) in m.ctors]
+    print(f"the interpreter {a.core}: {m.exp.sizes[a.core]:,} atoms, "
           f"{len(m.ctors)} constructors")
 
     done = {}                 # (family, basis) -> [rows, object steps, host]
@@ -276,7 +287,7 @@ def main() -> int:
     failures = []
     lines = []
     t0 = time.time()
-    for r in rows(a.corpus):
+    for r in rows(a.corpus, tuple(a.bases.split(","))):
         if a.only and a.only not in r["id"]:
             continue
         e = r["expect"]
@@ -289,12 +300,16 @@ def main() -> int:
         t = parse(r["term"])
         free = []
         for x in atoms(t, []):
-            if x not in COMBINATORS and x not in free:
+            if x not in BIRDS and x not in free:
                 free.append(x)
+        if any(x in BIRDS and x not in have for x in atoms(t, [])):
+            skipped["atoms"] += 1      # a combinator the language lacks
+            continue
         if len(free) > len(INERT):
             skipped["atoms"] += 1
             continue
         table = dict(zip(free, INERT))
+        table.update(names)
         back = {v: k for k, v in table.items()}
         m.useful = 0
         if r["mode"] == "whnf":
@@ -335,7 +350,7 @@ def main() -> int:
     print(f"{total} rows run in {time.time() - t0:.0f}s; "
           f"{m.runs:,} runs of the interpreter, {m.contractions:,} host contractions")
     print(f"skipped: {skipped['steps']} over {a.max_steps} steps or with no count, "
-          f"{skipped['atoms']} with more than {len(INERT)} free atoms, "
+          f"{skipped['atoms']} with a combinator the language lacks or more than {len(INERT)} free atoms, "
           f"{skipped['mode']} in a mode not handled")
     print(f"{'family':<8}{'basis':<13}{'rows':>6}{'object steps':>14}"
           f"{'host contractions':>20}{'per step':>10}")

@@ -1,0 +1,39 @@
+-- B, C, K and W under Smullyan's names, by declaration.
+--
+-- The generator supplies the rules of S, K and I for leaves of those
+-- names.  Here no leaf has such a name, so all four rules are written
+-- and none is built in; the walk, the rebuilder, `step` and the loop
+-- are still generated.
+term  === Bluebird | Cardinal | Kestrel | Warbler | V0 | V1 | V2 | V3 | V4 | V5 | V6 | App term term
+maybe === Nothing | Just term
+
+named := {
+  stepKestrel2 x y rest = Just (rb x rest)
+  stepKestrel1 x r = r Nothing (stepKestrel2 x)
+  stepKestrel args = args Nothing stepKestrel1
+
+  stepBluebird3 x y z rest = Just (rb (App x (App y z)) rest)
+  stepBluebird2 x y r = r Nothing (stepBluebird3 x y)
+  stepBluebird1 x r = r Nothing (stepBluebird2 x)
+  stepBluebird args = args Nothing stepBluebird1
+
+  stepCardinal3 x y z rest = Just (rb (App (App x z) y) rest)
+  stepCardinal2 x y r = r Nothing (stepCardinal3 x y)
+  stepCardinal1 x r = r Nothing (stepCardinal2 x)
+  stepCardinal args = args Nothing stepCardinal1
+
+  stepWarbler2 x y rest = Just (rb (App (App x y) y) rest)
+  stepWarbler1 x r = r Nothing (stepWarbler2 x)
+  stepWarbler args = args Nothing stepWarbler1
+
+  stepV0 args = Nothing
+  stepV1 args = Nothing
+  stepV2 args = Nothing
+  stepV3 args = Nothing
+  stepV4 args = Nothing
+  stepV5 args = Nothing
+  stepV6 args = Nothing
+}
+
+-- one run, so that the program is a complete level-1 program
+example := named |- <Bluebird Kestrel Kestrel Warbler>@2
