@@ -1,0 +1,34 @@
+-- Barker's Iota, by declaration.
+--
+-- A program of the object language is written with one combinator, X,
+-- and application.  Its rule is
+--
+--     X a = a S K
+--
+-- so a reduction introduces S and K, which are leaves of the object
+-- type with the generator's built-in rules.  There is no I.  The only
+-- rule written here is X's, in two equations; V0..V6 are inert symbols
+-- for the free atoms of a test term.
+--
+-- In an equation S and K are the combinators of the calculus, not the
+-- leaves of the object type, so the rule names the leaves by quotation.
+term  === S | K | X | V0 | V1 | V2 | V3 | V4 | V5 | V6 | App term term
+maybe === Nothing | Just term
+
+sym := <S>
+kay := <K>
+
+iota := {
+  stepX1 a rest = Just (rb (App (App a sym) kay) rest)
+  stepX args = args Nothing stepX1
+
+  stepV0 args = Nothing
+  stepV1 args = Nothing
+  stepV2 args = Nothing
+  stepV3 args = Nothing
+  stepV4 args = Nothing
+  stepV5 args = Nothing
+  stepV6 args = Nothing
+}
+
+example := iota |- <X (X (X X)) V0 V1>@12

@@ -13,6 +13,12 @@ B C K W; family B's ``native`` rows name other birds) and compares what
 it computes with what the corpus expects: the status, the normal form
 and the number of steps.
 
+``--program``, ``--core``, ``--bases`` and ``--names`` run another
+declared interpreter the same way: ``bckw/fourbirds.ascii.ski`` (B, C,
+K and W alone) and ``bckw/namedbirds.ascii.ski`` (the same four under
+names the generator does not know, so that every rule is written), on
+the rows over B C K W.
+
 The corpus's expectations were fixed by other reducers (aviary, a small
 textbook reducer and, for the rows over S K I, Avon).  This script takes
 from the corpus the choice of rows and each row's fuel budget; the

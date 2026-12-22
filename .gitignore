@@ -8,3 +8,5 @@
 *.bcf
 *.run.xml
 __pycache__/
+mss.fdb_latexmk
+mss.fls

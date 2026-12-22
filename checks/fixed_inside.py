@@ -2,7 +2,7 @@
 """The fixed point of front0, decided by a term.
 
     AVON=/path/to/avon PYTHONPATH=/path/to/skijack/python \\
-      python3 checks/fixed_inside.py
+      python3 checks/fixed_inside.py [--write DIR]
 
 The check of the paper's self-hosting section is made by the host: it
 reads what the front end emits, rebuilds the terms and compares hashes.
@@ -19,7 +19,11 @@ the *unmodified* source of ``front0`` it reduces to ``Yes`` or ``No``,
 and the host reads that one Boolean by applying it to two atoms.
 
 Controls: the same term applied to the source with one equation changed
-must answer ``No``, and ``same`` must tell two small terms apart.
+must answer ``No``; on that source ``front`` must still succeed and emit
+an entry named ``front`` (``reach``), so that the ``No`` comes from the
+comparison and not from a refusal; and ``same`` must tell two small
+terms apart.  The Yes/No decisions use no hash; the script uses one
+only to confirm that the additions leave the term ``front`` unchanged.
 
 What this does not show: it compares one name, ``front``, of the 492;
 the host still builds the input and reads the answer; and the reducer
@@ -66,6 +70,8 @@ pick n q os = os |> {{ ONil No ; OCons m t r (eqName n m |> {{ Yes (same t q) ; 
 fixed s = front s |> {{ ROk os (pick nameFront quoted os) ; RErr No }}
 ctlYes = same (TA (Ap TS TK)) small
 ctlNo = same (TA (Ap TS TI)) small
+found n os = os |> {{ ONil No ; OCons m t r (eqName n m |> {{ Yes Yes ; No (found n r) }}) }}
+reach s = front s |> {{ ROk os (found nameFront os) ; RErr No }}
 """
 
 
@@ -104,14 +110,34 @@ def main() -> int:
             ("control: same (S I) <S K>", exp.terms["ctlNo"], "No"),
             ("fixed, on front0's source", App(exp.terms["fixed"], source(text)), "Yes"),
             ("fixed, on the source with one equation changed",
-             App(exp.terms["fixed"], source(changed(text))), "No")):
+             App(exp.terms["fixed"], source(changed(text))), "No"),
+            ("control: front accepts the changed source and emits an entry named front",
+             App(exp.terms["reach"], source(changed(text))), "Yes")):
         ans, steps, secs = ask(term)
         good = ans == want
         ok = ok and good
         print(f"{label}: {ans} after {steps:,} contractions, {secs:.0f}s"
               f"{'' if good else '   <-- expected ' + want}")
+    if len(sys.argv) > 2 and sys.argv[1] == "--write":
+        write(pathlib.Path(sys.argv[2]), text, exp, source(text))
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
+
+
+def write(out: pathlib.Path, text: str, exp, src) -> None:
+    """The program and its terms as files, for examination without this
+    script: the source, the term ``fixed``, and ``fixed`` applied to the
+    characters of front0's source, both in Avon's SKIT container."""
+    from skijack.export import jam
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "fixed.ascii.ski").write_text(text + ADDED)
+    (out / "front0.ascii.ski").write_text(text)
+    (out / "fixed.skit").write_bytes(jam(exp.terms["fixed"]))
+    (out / "fixed-on-front0.skit").write_bytes(jam(App(exp.terms["fixed"], src)))
+    (out / "yes.skit").write_bytes(jam(exp.terms["Yes"]))
+    (out / "no.skit").write_bytes(jam(exp.terms["No"]))
+    for f in sorted(out.iterdir()):
+        print(f"wrote {f} ({f.stat().st_size:,} bytes)")
 
 
 def changed(text: str) -> str:

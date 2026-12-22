@@ -295,7 +295,9 @@ distinct normal forms that agree on every argument.  A term can compare two data
 two compiled terms, so whether they have the same syntax is settled
 outside the calculus, by the structural hash, which the host computes
 from what no term can see.  Every
-equality of terms reported in this paper is of that kind.
+equality of terms reported in this paper is of that kind, except one
+check in \S\ref{sec:fixedpoint}, which compares an emitted datum with a
+quotation.
 
 \paragraph{The levels are declared.}  A program runs at
 one of two levels.  At level~0 its compiled term is handed to a reducer
@@ -553,8 +555,27 @@ fourteen equations, and none is built in.  The two compile to the same
 term of 1{,}807 atoms: the written rule of the kestrel and the built-in
 rule of $K$ are one term.  On the suite's rows over $\{B,C,K,W\}$,
 chosen as before, the interpreter agrees with every expectation: 101
-rows in result and step count, and 2 that must not finish.  These
-languages still have the one shape the generator handles.
+rows in result and step count, and 2 that must not finish.  \paragraph{One combinator.}  A last declaration is Barker's Iota
+\citep{Barker2001}: programs are written with one combinator $X$ and
+application, and the rule is $X\,a \to a\,S\,K$.  Reduction therefore
+introduces $S$ and $K$, which are leaves of the object type with their
+built-in rules; there is no $I$.  The author writes the rule of $X$ in
+two equations, and the interpreter compiles to 1{,}458 atoms.  One
+detail of the language shows here.  In an equation $S$ and $K$ are the
+combinators of the calculus and not the leaves of the object type, and
+Stage~B refused our first draft of the rule for confusing them; the
+rule names the leaves by quotation.  The suite has no rows in Iota, so
+a script makes them (\texttt{checks/iota\_bench.py}): it spells $S$,
+$K$ and $I$ in $X$ in each row over $\{S,K,I\}$ or $\{S,K\}$ that asks
+for a normal form, and keeps the 172 that then need at most 2{,}000
+steps.  On all 172 the interpreter agrees, in step count and in normal
+form, with a small reducer for $\{X,S,K\}$ written in that script, which
+is the only oracle for the counts.  On the 171 whose expected normal
+form in the suite has no $I$, the interpreter's normal form is also the
+suite's.  The 29{,}133 object steps cost 2{,}310 host contractions
+each.
+
+All these languages have the one shape the generator handles.
 
 Averaged over a family, one object step costs between about 1{,}150 and
 1{,}700 host contractions.  Two things set that cost: the width of the
@@ -716,7 +737,7 @@ to a collision of the hash.
 \paragraph{The same comparison, decided by a term.}  For the one name
 \texttt{front} the comparison can be made inside the calculus
 (\S\ref{sec:fixed}).  To the source of \texttt{front0} we add an
-object type, an equality between an emitted term and a quoted one, the
+object type (with the outcome type the compiler requires beside it), an equality between an emitted term and a quoted one, the
 quotation \texttt{<front>}, and an equation \texttt{fixed}: given a
 source text, it runs \texttt{front} on the text, finds the entry named
 \texttt{front}, and compares it with the quotation.  The additions
@@ -724,7 +745,8 @@ leave the term of \texttt{front} as it was.  \texttt{fixed} compiles
 to a closed term of 5{,}013{,}449 atoms, nearly all of it the
 quotation.  Applied to the characters of $P$ it reduces to the
 constructor \texttt{Yes}, in 310{,}500{,}546 contractions.  Applied to
-$P$ with one equation altered, it reduces to \texttt{No}
+$P$ with one equation altered, which \texttt{front} still accepts, it
+reduces to \texttt{No}
 (\texttt{checks/fixed\_inside.py}).  This check uses no hash and no
 host code that rebuilds terms: the host builds the input and reads one
 Boolean.  It is narrower than the check above, which covers all 492
@@ -1159,7 +1181,7 @@ Table~\ref{tab:checks} are at
 declared interpreters with their benchmark check
 (\texttt{checks/bckw/}, \texttt{checks/bckw\_bench.py}), the
 fixed point decided by a term (\texttt{checks/fixed\_inside.py}) and the size
-comparisons (\texttt{checks/bc\_size.py}, \texttt{checks/width.py}) are in this paper's
+comparisons (\texttt{checks/bc\_size.py}, \texttt{checks/width.py}), the Iota check (\texttt{checks/iota\_bench.py}) are in this paper's
 repository; the benchmark suite is at
 \url{https://github.com/sigilante/combinator-benchmarks}, used at commit
 \texttt{66cba9b}.  The hand-built terms of \citet{Davis2027} are
