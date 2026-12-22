@@ -544,39 +544,6 @@ interpreter and 301 million host contractions, of which the 31 million
 of Table~\ref{tab:six} are the runs at the least sufficient fuel; the
 rest are the search and the reading back.
 
-\paragraph{Without the built-in rules.}  Two more declarations test
-what the generator needs of the language.  The first drops $S$ and $I$:
-its object type has $B$, $C$, $K$, $W$ and the seven inert symbols, and
-its author writes the same eleven equations for $B$, $C$ and $W$.  The
-second gives the four combinators Smullyan's names, \texttt{Bluebird},
-\texttt{Cardinal}, \texttt{Kestrel} and \texttt{Warbler}.  No leaf then
-has a name the generator knows, so all four rules are written, in
-fourteen equations, and none is built in.  The two compile to the same
-term of 1{,}807 atoms: the written rule of the kestrel and the built-in
-rule of $K$ are one term.  On the suite's rows over $\{B,C,K,W\}$,
-chosen as before, the interpreter agrees with every expectation: 101
-rows in result and step count, and 2 that must not finish.  \paragraph{One combinator.}  A last declaration is Barker's Iota
-\citep{Barker2001}: programs are written with one combinator $X$ and
-application, and the rule is $X\,a \to a\,S\,K$.  Reduction therefore
-introduces $S$ and $K$, which are leaves of the object type with their
-built-in rules; there is no $I$.  The author writes the rule of $X$ in
-two equations, and the interpreter compiles to 1{,}458 atoms.  One
-detail of the language shows here.  In an equation $S$ and $K$ are the
-combinators of the calculus and not the leaves of the object type, and
-Stage~B refused our first draft of the rule for confusing them; the
-rule names the leaves by quotation.  The suite has no rows in Iota, so
-a script makes them (\texttt{checks/iota\_bench.py}): it spells $S$,
-$K$ and $I$ in $X$ in each row over $\{S,K,I\}$ or $\{S,K\}$ that asks
-for a normal form, and keeps the 172 that then need at most 2{,}000
-steps.  On all 172 the interpreter agrees, in step count and in normal
-form, with a small reducer for $\{X,S,K\}$ written in that script, which
-is the only oracle for the counts.  On the 171 whose expected normal
-form in the suite has no $I$, the interpreter's normal form is also the
-suite's.  The 29{,}133 object steps cost 2{,}310 host contractions
-each.
-
-All these languages have the one shape the generator handles.
-
 Averaged over a family, one object step costs between about 1{,}150 and
 1{,}700 host contractions.  Two things set that cost: the width of the
 Scott encoding and the size of the term.  We separated them by
@@ -605,6 +572,38 @@ its input.
 The generator also has a limit: it handles one shape of language only, leaves and a single
 binary application.  A language with binders, or with a constructor
 that carries anything else, is refused.
+
+\paragraph{With fewer built-in rules, and with none.}  Two more declarations test how far the generator
+depends on the built-in rules.  The first drops $S$ and $I$.  Its object type has $B$, $C$, $K$, $W$ and the seven inert symbols, and
+the author writes the same eleven equations for $B$, $C$ and $W$.  The
+second gives the four combinators Smullyan's names, \texttt{Bluebird},
+\texttt{Cardinal}, \texttt{Kestrel} and \texttt{Warbler}.  No leaf then
+has a name that the generator knows, so the author writes all four rules, in
+fourteen equations.  Both declarations compile to the same
+term of 1{,}807 atoms: the written rule of the kestrel and the built-in
+rule of $K$ are the same term.  On the suite's rows over $\{B,C,K,W\}$,
+chosen as before, the interpreter meets every expectation: it matches the result
+and step count on 101 rows, and it does not finish within the budget on
+the 2 that must not.
+
+\paragraph{One combinator.}  A last declaration describes Barker's Iota
+\citep{Barker2001}.  Its programs use one combinator, $X$, and
+application, and its one rule is $X\,a \to a\,S\,K$.  Reduction therefore
+introduces $S$ and $K$, so the object type has both as leaves, with their
+built-in rules.  It has no $I$.  The author writes the rule of $X$ in
+two equations, and the interpreter compiles to 1{,}458 atoms.  In an equation, $S$ and $K$ denote the
+combinators of the calculus, so the rule of $X$ names the leaves of the
+object type by quotation.  Stage~B refused our first draft, which
+confused the two.  The suite has no rows in Iota, so the script
+\texttt{checks/iota\_bench.py} makes them.  It takes each row over
+$\{S,K,I\}$ or $\{S,K\}$ that asks for a normal form, spells $S$, $K$
+and $I$ in $X$, and keeps the 172 rows that then need at most 2{,}000
+steps.  The interpreter agrees on all 172, in step count and normal
+form, with a small reducer for $\{X,S,K\}$ written in that script.  That
+reducer is the only oracle for the counts.  The interpreter also reaches
+the suite's normal form on the 171 rows whose expected form there has
+no $I$.  The 29{,}133 object steps cost 2{,}310 host contractions each
+on average.
 
 \section{Compilation}\label{sec:compilation}
 
@@ -734,23 +733,25 @@ compares the front end's output with that.  Since $T(\texttt{front})$
 has the hash of $F$, the term the front end emits for itself is $F$, up
 to a collision of the hash.
 
-\paragraph{The same comparison, decided by a term.}  For the one name
-\texttt{front} the comparison can be made inside the calculus
-(\S\ref{sec:fixed}).  To the source of \texttt{front0} we add an
-object type (with the outcome type the compiler requires beside it), an equality between an emitted term and a quoted one, the
-quotation \texttt{<front>}, and an equation \texttt{fixed}: given a
-source text, it runs \texttt{front} on the text, finds the entry named
-\texttt{front}, and compares it with the quotation.  The additions
-leave the term of \texttt{front} as it was.  \texttt{fixed} compiles
+\paragraph{The same comparison, decided by a term.}  A term of the calculus
+can make this comparison for the one name \texttt{front}
+(\S\ref{sec:fixed}).  We add four things to the source of
+\texttt{front0}: an object type, with the outcome type that the compiler
+requires beside it; an equality between an emitted term and a quoted
+one; the quotation \texttt{<front>}; and an equation \texttt{fixed}.
+Given a source text, \texttt{fixed} runs \texttt{front} on the text,
+finds the entry named \texttt{front}, and compares that entry with the
+quotation.  The additions leave the compiled term of \texttt{front}
+unchanged.  \texttt{fixed} compiles
 to a closed term of 5{,}013{,}449 atoms, nearly all of it the
 quotation.  Applied to the characters of $P$ it reduces to the
-constructor \texttt{Yes}, in 310{,}500{,}546 contractions.  Applied to
-$P$ with one equation altered, which \texttt{front} still accepts, it
-reduces to \texttt{No}
+constructor \texttt{Yes}, in 310{,}500{,}546 contractions.  We then alter
+one equation of $P$ in a way that \texttt{front} still accepts.  Applied
+to the characters of the altered text, the term reduces to \texttt{No}
 (\texttt{checks/fixed\_inside.py}).  This check uses no hash and no
 host code that rebuilds terms: the host builds the input and reads one
 Boolean.  It is narrower than the check above, which covers all 492
-names.  And its quotation is made by the reference compiler, since
+names.  It also depends on the reference compiler, which makes the quotation, since
 SKIjack-0 has no quotation and \texttt{front0} cannot compile the
 additions.
 
@@ -1122,21 +1123,21 @@ behind Theorem~1 is new.
 \paragraph{Quotation and staging.}  Multi-stage languages make
 quotation a typed part of the language.  MetaML \citep{TahaSheard2000}
 has brackets that delay a computation as code, an escape that splices
-code into code, and an operator that runs code, with a type system that
+code into code, and an operator that runs code.  Its type system
 gives code the type of what it computes and refuses a variable used at
-a stage before the one that binds it.  Template Haskell
+an earlier stage than the one that binds it.  Template Haskell
 \citep{SheardPeytonJones2002} quotes and splices at compile time, so
-that a program computes part of its own text.  SKIjack has the bracket
-and little else.  The compiler expands a quotation; nothing escapes
-from inside one, and no computed code is spliced into the program.
-Quoted code is run by an interpreter that is a term of the same
-program, under a budget, and not by a primitive.  Two differences run
-the other way.  Code in MetaML is opaque, to be spliced or run; a
+that a program computes part of its own text.  Of these constructs SKIjack has quotation, its form of the bracket,
+and little else.  The compiler expands a quotation.  A quotation has no
+escape, and no computed code is spliced into the program.  An
+interpreter that is a term of the same program runs quoted code under a
+budget; SKIjack has no primitive that runs code.  In one respect
+SKIjack offers more.  Code in MetaML is opaque, to be spliced or run; a
 SKIjack quotation is a value of a declared data type, and a program
-takes it apart by case analysis or builds another.  And SKIjack's
-checker gives every quotation one type, that of object terms, whatever
-the quoted term computes, so it offers none of the guarantees those
-type systems were designed for.
+takes it apart by case analysis or builds another.  In another it offers less.  Stage~B
+gives every quotation one type, that of object terms, whatever
+the quoted term computes, so it offers none of the guarantees for which
+multi-stage type systems were designed.
 
 \paragraph{Self-hosting and bootstrapping.}  The closest work is
 \citet{LynnCompilerQuest}, a sequence of compilers for a Haskell with features missing.  The first
@@ -1181,7 +1182,7 @@ Table~\ref{tab:checks} are at
 declared interpreters with their benchmark check
 (\texttt{checks/bckw/}, \texttt{checks/bckw\_bench.py}), the
 fixed point decided by a term (\texttt{checks/fixed\_inside.py}) and the size
-comparisons (\texttt{checks/bc\_size.py}, \texttt{checks/width.py}), the Iota check (\texttt{checks/iota\_bench.py}) are in this paper's
+comparisons (\texttt{checks/bc\_size.py}, \texttt{checks/width.py}), and the Iota check (\texttt{checks/iota\_bench.py}) are in this paper's
 repository; the benchmark suite is at
 \url{https://github.com/sigilante/combinator-benchmarks}, used at commit
 \texttt{66cba9b}.  The hand-built terms of \citet{Davis2027} are
